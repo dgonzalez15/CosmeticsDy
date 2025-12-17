@@ -1,0 +1,10 @@
+# Archivos a ignorar para Docker/Railway
+.git
+node_modules
+.next
+.venv
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.pyd
+**/.env

@@ -1,0 +1,30 @@
+<svg width="720" height="900" viewBox="0 0 720 900" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <linearGradient id="c1" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#B8E9E1" offset="0%" />
+      <stop stop-color="#6DD3C7" offset="100%" />
+    </linearGradient>
+    <linearGradient id="c2" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#0D101C" offset="0%" />
+      <stop stop-color="#080912" offset="100%" />
+    </linearGradient>
+  </defs>
+  <rect width="720" height="900" rx="32" fill="url(#c2)" />
+  <circle cx="500" cy="160" r="160" fill="rgba(184,233,225,0.2)" />
+  <circle cx="180" cy="260" r="120" fill="rgba(255,141,184,0.18)" />
+  <g filter="url(#fc)">
+    <rect x="220" y="260" width="280" height="280" rx="42" fill="#f8fafc" />
+  </g>
+  <rect x="220" y="260" width="280" height="280" rx="42" stroke="#dfe3f1" stroke-width="6" />
+  <rect x="240" y="300" width="240" height="140" rx="28" fill="#0f111b" />
+  <rect x="260" y="330" width="200" height="80" rx="24" fill="url(#c1)" />
+  <rect x="280" y="210" width="160" height="70" rx="24" fill="#0f111b" />
+  <rect x="300" y="180" width="120" height="36" rx="14" fill="#0f111b" opacity="0.9" />
+  <circle cx="340" cy="370" r="12" fill="#fff" opacity="0.42" />
+  <circle cx="380" cy="350" r="10" fill="#fff" opacity="0.38" />
+  <defs>
+    <filter id="fc" x="150" y="210" width="420" height="420" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="18" result="blur" />
+    </filter>
+  </defs>
+</svg>

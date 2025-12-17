@@ -1,0 +1,31 @@
+# Node modules
+node_modules/
+
+# Next.js build output
+.next/
+
+# Python virtualenv
+.venv/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Environment variables (local only)
+.env
+
+# Local data (use Postgres in production)
+data/products.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
