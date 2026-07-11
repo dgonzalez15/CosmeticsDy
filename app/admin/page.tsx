@@ -1,9 +1,12 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
+import AdminNav from "../../components/AdminNav";
 
 type Product = {
   id: string;
@@ -12,47 +15,38 @@ type Product = {
   price?: number;
   category?: string;
   image?: string;
+  stock: number;
+  onHand: number;
+  reserved: number;
+  active: boolean;
 };
+type ProductDraft = { name: string; description: string; price: number; category: string; image: string; onHand: number; reserved: number; active: boolean };
 
-type AdminCredentials = {
-  username: string;
-  password: string;
-};
-
-function toBasicAuthHeader(credentials: AdminCredentials | null) {
-  if (!credentials?.username || !credentials?.password) return undefined;
-  const token = btoa(`${credentials.username}:${credentials.password}`);
-  return `Basic ${token}`;
-}
+function csrfToken() { return decodeURIComponent(document.cookie.split("; ").find((item) => item.startsWith("dy_csrf="))?.split("=").slice(1).join("=") || ""); }
 
 export default function AdminPage() {
+  const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [credentials, setCredentials] = useState<AdminCredentials>({
-    username: "admin",
-    password: "admin123",
-  });
-  const [useAuthForWrites, setUseAuthForWrites] = useState(true);
-
-  const authHeader = useMemo(
-    () => (useAuthForWrites ? toBasicAuthHeader(credentials) : undefined),
-    [credentials, useAuthForWrites]
-  );
-
-  const [draft, setDraft] = useState<Omit<Product, "id">>({
+  const [draft, setDraft] = useState<ProductDraft>({
     name: "",
     description: "",
     price: 0,
     category: "",
     image: "",
+    onHand: 0,
+    reserved: 0,
+    active: true,
   });
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
 
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const resetDraft = () => {
-    setDraft({ name: "", description: "", price: 0, category: "", image: "" });
+    setDraft({ name: "", description: "", price: 0, category: "", image: "", onHand: 0, reserved: 0, active: true });
     setEditingId(null);
   };
 
@@ -60,7 +54,7 @@ export default function AdminPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/products", { cache: "no-store" });
+      const res = await fetch("/api/products?includeInactive=true", { cache: "no-store" });
       if (!res.ok) throw new Error(`Error al cargar productos (${res.status})`);
       const data = (await res.json()) as Product[];
       setProducts(Array.isArray(data) ? data : []);
@@ -72,8 +66,14 @@ export default function AdminPage() {
   };
 
   useEffect(() => {
-    loadProducts();
-  }, []);
+    fetch("/api/admin/session").then((response) => response.ok ? loadProducts() : router.replace("/admin/login"));
+  }, [router]);
+
+  const categories = useMemo(() => [...new Set(products.map((product) => product.category).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, "es")), [products]);
+  const visibleProducts = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return products.filter((product) => (!term || `${product.name} ${product.category || ""}`.toLowerCase().includes(term)) && (statusFilter === "ALL" || (statusFilter === "ACTIVE" ? product.active : !product.active)));
+  }, [products, search, statusFilter]);
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -90,6 +90,8 @@ export default function AdminPage() {
       price: Number(draft.price) || 0,
       category: draft.category?.trim() || "",
       image: draft.image?.trim() || "",
+      stock: Math.max(0, Math.trunc(Number(draft.onHand) || 0)),
+      active: draft.active,
     };
 
     try {
@@ -98,14 +100,14 @@ export default function AdminPage() {
         method: isEditing ? "PUT" : "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(authHeader ? { Authorization: authHeader } : {}),
+          "X-CSRF-Token": csrfToken(),
         },
         body: JSON.stringify(payload),
       });
 
       if (res.status === 401) {
         setError(
-          "No autorizado (401). Revisa usuario/clave del admin o desactiva auth si tu API no lo requiere."
+          "La sesión expiró. Inicia sesión nuevamente."
         );
         return;
       }
@@ -130,33 +132,35 @@ export default function AdminPage() {
       price: product.price || 0,
       category: product.category || "",
       image: product.image || "",
+      onHand: product.onHand || 0,
+      reserved: product.reserved || 0,
+      active: product.active,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const onDelete = async (product: Product) => {
-    const ok = confirm(`¿Eliminar "${product.name}"?`);
+  const onToggleVisibility = async (product: Product) => {
+    const ok = confirm(`¿${product.active ? "Ocultar" : "Publicar"} "${product.name}"?`);
     if (!ok) return;
 
     setError(null);
     try {
       const res = await fetch(`/api/products/${product.id}`, {
-        method: "DELETE",
-        headers: {
-          ...(authHeader ? { Authorization: authHeader } : {}),
-        },
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
+        body: JSON.stringify({ active: !product.active }),
       });
 
       if (res.status === 401) {
         setError(
-          "No autorizado (401). Revisa usuario/clave del admin o desactiva auth si tu API no lo requiere."
+          "La sesión expiró. Inicia sesión nuevamente."
         );
         return;
       }
 
-      if (!res.ok && res.status !== 204) {
+      if (!res.ok) {
         const text = await res.text();
-        throw new Error(`No se pudo eliminar (${res.status}): ${text || ""}`);
+        throw new Error(`No se pudo cambiar la visibilidad (${res.status}): ${text || ""}`);
       }
 
       await loadProducts();
@@ -169,11 +173,12 @@ export default function AdminPage() {
     <>
       <Navbar />
       <main className="section">
+        <div className="container"><AdminNav /></div>
         <div className="container section-header">
           <p className="eyebrow">Admin</p>
           <h1>Gestión de productos</h1>
           <p className="muted">
-            Administra el catálogo legacy (API de productos) desde una interfaz moderna.
+            Administra el catálogo, inventario y pedidos desde una sesión segura.
           </p>
           <div className="actions">
             <Link className="btn btn-primary" href="/catalog">
@@ -182,52 +187,12 @@ export default function AdminPage() {
             <Link className="btn btn-ghost" href="/inventory">
               Ir a inventario
             </Link>
+            <Link className="btn btn-ghost" href="/admin/orders">Ver pedidos</Link>
           </div>
         </div>
 
         <div className="container admin-grid">
           <section className="card admin-panel">
-            <h2>Credenciales (para crear/editar/eliminar)</h2>
-            <p className="muted">
-              El API legacy exige Basic Auth para POST/PUT/DELETE. GET es público.
-            </p>
-
-            <div className="admin-auth">
-              <label className="field">
-                <span>Usuario</span>
-                <input
-                  value={credentials.username}
-                  onChange={(e) =>
-                    setCredentials((prev) => ({ ...prev, username: e.target.value }))
-                  }
-                  placeholder="admin"
-                  autoComplete="username"
-                />
-              </label>
-              <label className="field">
-                <span>Clave</span>
-                <input
-                  value={credentials.password}
-                  onChange={(e) =>
-                    setCredentials((prev) => ({ ...prev, password: e.target.value }))
-                  }
-                  placeholder="admin123"
-                  type="password"
-                  autoComplete="current-password"
-                />
-              </label>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={useAuthForWrites}
-                  onChange={(e) => setUseAuthForWrites(e.target.checked)}
-                />
-                <span>Usar auth para cambios</span>
-              </label>
-            </div>
-
-            <div className="divider" />
-
             <h2>{editingId ? "Editar producto" : "Nuevo producto"}</h2>
             <form onSubmit={onSubmit} className="admin-form">
               <label className="field">
@@ -241,12 +206,14 @@ export default function AdminPage() {
               <label className="field">
                 <span>Categoría</span>
                 <input
+                  list="product-categories"
                   value={draft.category}
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, category: e.target.value }))
                   }
                   placeholder="Ej: Serum"
                 />
+                <datalist id="product-categories">{categories.map((category) => <option key={category} value={category} />)}</datalist>
               </label>
               <label className="field">
                 <span>Precio</span>
@@ -269,6 +236,12 @@ export default function AdminPage() {
                   placeholder="Ej: /images/product-serum.svg"
                 />
               </label>
+              <label className="field">
+                <span>Existencia física</span>
+                <input value={String(draft.onHand)} onChange={(e) => setDraft((prev) => ({ ...prev, onHand: Number(e.target.value) }))} type="number" min={draft.reserved} step={1} />
+                {draft.reserved > 0 ? <small>{draft.reserved} unidades están reservadas y no pueden retirarse.</small> : null}
+              </label>
+              <label className="checkbox"><input type="checkbox" checked={draft.active} onChange={(event) => setDraft((previous) => ({ ...previous, active: event.target.checked }))} /><span>Visible en el catálogo</span></label>
               <label className="field field-wide">
                 <span>Descripción</span>
                 <textarea
@@ -280,6 +253,8 @@ export default function AdminPage() {
                   rows={3}
                 />
               </label>
+
+              <div className="admin-product-preview"><span>Vista previa</span>{draft.image ? <img src={draft.image} alt="Vista previa del producto" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} onLoad={(event) => { event.currentTarget.style.visibility = "visible"; }} /> : <div>Sin imagen</div>}<strong>{draft.name || "Nombre del producto"}</strong><small>{new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD" }).format(Number(draft.price) || 0)}</small></div>
 
               {error ? <p className="admin-error">{error}</p> : null}
 
@@ -296,11 +271,12 @@ export default function AdminPage() {
 
           <section className="card admin-panel">
             <div className="admin-list-header">
-              <h2>Productos</h2>
+              <div><h2>Productos</h2><p className="muted">{products.filter((product) => product.active).length} activos · {products.filter((product) => product.stock <= 3).length} con stock bajo</p></div>
               <button className="btn btn-ghost" type="button" onClick={loadProducts}>
                 Actualizar
               </button>
             </div>
+            <div className="admin-product-tools"><label className="field"><span>Buscar</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nombre o categoría" /></label><label className="field"><span>Visibilidad</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="ALL">Todos</option><option value="ACTIVE">Activos</option><option value="INACTIVE">Inactivos</option></select></label></div>
 
             {loading ? <p className="muted">Cargando productos…</p> : null}
             {!loading && products.length === 0 ? (
@@ -308,14 +284,15 @@ export default function AdminPage() {
             ) : null}
 
             <div className="admin-list">
-              {products.map((p) => (
-                <article key={p.id} className="admin-item">
+              {visibleProducts.map((p) => (
+                <article key={p.id} className={`admin-item ${p.active ? "" : "is-inactive"}`}>
                   <div className="admin-item-copy">
                     <h3>{p.name}</h3>
                     <p className="muted">
                       {(p.category || "Sin categoría")}
                       {typeof p.price === "number" ? ` · $${p.price}` : ""}
                     </p>
+                    <div className="admin-product-badges"><span className={p.active ? "status-badge status-paid" : "status-badge status-cancelled"}>{p.active ? "Activo" : "Oculto"}</span><span className={p.stock <= 3 ? "status-badge" : "status-badge status-paid"}>{p.stock} disponibles</span>{p.reserved > 0 ? <span className="status-badge">{p.reserved} reservados</span> : null}</div>
                     {p.description ? <p className="muted">{p.description}</p> : null}
                     {p.image ? (
                       <div className="admin-image">
@@ -346,9 +323,9 @@ export default function AdminPage() {
                     <button
                       className="btn btn-ghost"
                       type="button"
-                      onClick={() => onDelete(p)}
+                      onClick={() => onToggleVisibility(p)}
                     >
-                      Eliminar
+                      {p.active ? "Ocultar" : "Publicar"}
                     </button>
                   </div>
                 </article>

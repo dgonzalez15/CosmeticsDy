@@ -1,27 +1,33 @@
 import type { Metadata } from "next";
-import { Poppins } from "next/font/google";
 import "../styles/globals.css";
 import WhatsAppButton from "../components/WhatsAppButton";
 
-const poppins = Poppins({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-poppins",
-  display: "swap",
-});
+function getSiteUrl() {
+  const fallback = "https://dycosmetic.com";
+  const value = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (!value) return fallback;
+
+  try {
+    return new URL(value).toString().replace(/\/$/, "");
+  } catch {
+    return fallback;
+  }
+}
+
+const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
   title: "DyCosmetic | Belleza premium y cuidado personal",
   description:
     "Descubre DyCosmetic: cosmética premium, fórmulas efectivas y asesoría personalizada. Compra segura y envíos rápidos.",
-  metadataBase: new URL("https://dycosmetic.example.com"),
+  metadataBase: new URL(siteUrl),
   openGraph: {
     title: "DyCosmetic | Belleza premium y cuidado personal",
     description:
       "Cosmética de alto rendimiento con ingredientes profesionales. Explora el catálogo y compra fácil por WhatsApp.",
-    url: "https://dycosmetic.example.com",
+    url: siteUrl,
     siteName: "DyCosmetic",
-    locale: "es_ES",
+    locale: "es_EC",
     type: "website",
   },
   twitter: {
@@ -40,7 +46,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" className={poppins.variable}>
+    <html lang="es" suppressHydrationWarning data-scroll-behavior="smooth">
       <body>
         {children}
         <WhatsAppButton />

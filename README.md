@@ -1,109 +1,91 @@
-\# DyCosmetic
+# DyCosmetic Commerce
 
-Landing + catálogo (Next.js) con panel de administración y backend de inventario (FastAPI).
+E-commerce para Ecuador con Next.js 16, PostgreSQL/Prisma, checkout invitado, inventario transaccional, cotización manual de envío, transferencia bancaria y un servicio FastAPI para Excel.
 
-## Qué incluye
+## Arquitectura
 
-- **Landing**: `/`
-- **Catálogo**: `/catalog`
-- **Admin** (protegido con Basic Auth): `/admin`
-- **API de productos** (Next Route Handlers): `/api/products`
-- **Inventario (UI legacy)**: `/inventory`
-- **Proxy al inventario (FastAPI)**: `/inventory-api/*`
+- Next.js en Vercel: storefront, carrito, pedidos y administración.
+- PostgreSQL en Railway: fuente única de productos, stock, pedidos, pagos e inventario importado.
+- FastAPI en Railway: importación/exportación Excel, accesible solamente mediante el proxy autenticado de Next.
+- Transferencia bancaria: instrucciones configurables y aprobación manual desde administración.
 
-## Persistencia de productos (¿dónde se guardan?)
-
-El catálogo guarda productos en dos modos:
-
-1) **Por defecto (sin DB):** archivo `data/products.json` (filesystem)
-2) **Recomendado en producción:** **PostgreSQL** si configuras `DATABASE_URL`
-
-Nota: en plataformas tipo Railway/Render, el filesystem puede ser efímero; por eso conviene Postgres.
+El carrito usa una cookie anónima HttpOnly. Los clientes compran como invitados y conservan un token de consulta en `sessionStorage`. El administrador usa una sesión revocable, cookie HttpOnly y CSRF de doble envío.
 
 ## Requisitos
 
-- Node.js 18+ (recomendado 20)
-- Python 3.10+
+- Node.js 24 LTS
+- Python 3.13
+- PostgreSQL 17
+- Docker únicamente para la base local, si se desea
 
-## Ejecutar en local (recomendado)
+## Arranque local
 
-En Windows, ejecuta este script desde **Git Bash** o **WSL**:
-
-```bash
-bash start-all.sh
-```
-
-Esto levanta:
-
-- Next en `http://localhost:3007`
-- FastAPI en `http://127.0.0.1:5000`
-
-## Variables de entorno
-
-Hay un ejemplo en `.env.example`.
-
-- `ADMIN_USERNAME` / `ADMIN_PASSWORD`: requeridas para `POST/PUT/DELETE` en `/api/products`
-- `DATABASE_URL`: habilita Postgres para productos
-- `PGSSL=true`: recomendado si tu Postgres requiere SSL
-- `PYTHON_BACKEND_URL`: URL del backend FastAPI (por defecto `http://127.0.0.1:5000`)
-
-## Base de datos (PostgreSQL)
-
-Crear la tabla:
+La referencia completa de comandos, URLs, pruebas visuales y solución de problemas está en [docs/DESARROLLO_LOCAL.md](docs/DESARROLLO_LOCAL.md).
 
 ```bash
-psql "$DATABASE_URL" -f db/init.sql
+cp .env.example .env.local
+docker compose -f docker-compose.dev.yml up -d postgres
+npm ci
+set -a; source .env.local; set +a
+npm run db:generate
+npm run db:deploy
+ADMIN_BOOTSTRAP_PASSWORD='una-clave-local-de-14-caracteres' npm run db:seed
+npm run dev
 ```
 
-Migrar datos desde `data/products.json` a Postgres (opcional):
+En otra terminal:
 
 ```bash
-npm run migrate:pg
+python3.13 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+set -a; source .env.local; set +a
+uvicorn main:app --host 127.0.0.1 --port 5050 --reload
 ```
 
-## API de productos
+URLs:
 
-- Público:
-  - `GET /api/products`
-  - `GET /api/products/:id`
-- Protegido (Basic Auth):
-  - `POST /api/products`
-  - `PUT /api/products/:id`
-  - `DELETE /api/products/:id`
+- Tienda: http://localhost:3007
+- Catálogo: http://localhost:3007/catalog
+- Carrito: http://localhost:3007/cart
+- Admin: http://localhost:3007/admin/login
+- Inventario: http://localhost:3007/inventory
 
-## Inventario (FastAPI)
+No uses los valores de ejemplo en un ambiente compartido. `DIRECT_URL` puede ser igual a `DATABASE_URL` localmente; en proveedores con pooler debe apuntar a la conexión directa.
 
-- Health check directo: `GET http://127.0.0.1:5000/api/ping`
-- Health check vía Next: `GET http://localhost:3007/inventory-api/api/ping`
+## Comandos
 
-## Deploy (Docker / Railway)
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run test:e2e
+npm run build
+npm run db:migrate   # crear migración en desarrollo
+npm run db:deploy    # aplicar migraciones existentes
+npm run db:seed      # crear el admin inicial una sola vez
+ruff check main.py tests/test_inventory.py
+pytest
+```
 
-El `Dockerfile` construye y sirve **Next.js** en el puerto `$PORT` y levanta **FastAPI** en el puerto interno `5000`.
+## Flujo operativo
 
-Variables típicas en producción:
+1. El cliente agrega productos y envía el checkout sin pago.
+2. El pedido queda `PENDING_QUOTE`.
+3. El administrador fija el envío; PostgreSQL reserva el stock de forma atómica.
+4. El pedido queda `AWAITING_PAYMENT` y muestra las instrucciones de transferencia.
+5. El administrador verifica y aprueba la transferencia; el sistema descuenta el stock y registra movimientos idempotentes.
 
-- `ADMIN_USERNAME` / `ADMIN_PASSWORD`
-- `DATABASE_URL` (recomendado)
-- `PGSSL=true` (si aplica)
+La reserva no se hace al agregar al carrito. Debe añadirse un trabajo programado que expire cotizaciones y libere reservas antes de producción.
 
-Si necesitas que Next apunte a otro backend de inventario, configura `PYTHON_BACKEND_URL`.
+## Transferencia bancaria
 
-## Documentación legacy
+Configura `BANK_TRANSFER_INSTRUCTIONS` únicamente en las variables privadas de Vercel. El cliente verá esas instrucciones después de que el administrador cotice el envío. La transferencia permanece pendiente hasta que el administrador la verifique y pulse **Aprobar transferencia**.
 
-Se conserva documentación histórica en `docs/legacy/`.
+## Deploy
 
-Configura `DATABASE_URL` en Railway para usar Postgres.
+- Vercel: conecta el repositorio, configura variables por ambiente y ejecuta `npm run db:deploy` desde un job controlado antes del deploy productivo.
+- Railway: crea PostgreSQL y un servicio con `Dockerfile.inventory`; configura `DATABASE_URL`, `INVENTORY_SERVICE_TOKEN`, `CORS_ORIGINS` y `INVENTORY_MAX_UPLOAD_MB`.
+- No ejecutes migraciones desde cada réplica al arrancar.
 
-### "relation 'products' does not exist"
-Ejecuta `db/init.sql` en la consola Postgres de Railway.
-
-### "/admin no pide contraseña"
-Configura `ADMIN_USERNAME` y `ADMIN_PASSWORD` en variables de entorno.
-
-## 📄 Licencia
-
-MIT
-
-## 👤 Autor
-
-[dgonzalez15](https://github.com/dgonzalez15)
+Consulta también [desarrollo local](docs/DESARROLLO_LOCAL.md), [operación y despliegue](docs/OPERATIONS.md) y [seguridad](docs/SECURITY.md).

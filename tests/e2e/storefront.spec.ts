@@ -1,0 +1,2 @@
+import { expect, test } from "@playwright/test";
+test("landing y navegación principal son accesibles", async ({ page }) => { await page.goto("/"); await expect(page.getByRole("link", { name: "DyCosmetic", exact: true })).toBeVisible(); await page.getByRole("navigation", { name: "Navegación principal" }).getByRole("link", { name: "Catálogo", exact: true }).click(); await expect(page.getByRole("heading", { name: "Encuentra tu próximo favorito" })).toBeVisible(); });

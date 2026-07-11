@@ -3,23 +3,28 @@ import Navbar from "../components/Navbar";
 import Hero from "../components/Hero";
 import Features from "../components/Features";
 import Footer from "../components/Footer";
+import { buildWhatsAppUrl } from "../lib/whatsapp";
 
 const trustSignals = [
   {
-    title: "Ingredientes profesionales",
-    text: "Fórmulas con activos dermatológicamente probados y resultados visibles.",
+    title: "Activos de alto desempeño",
+    text: "Fórmulas con respaldo técnico para iluminar, reparar y fortalecer la barrera cutánea.",
   },
   {
-    title: "Compra segura",
-    text: "Atención personalizada y pagos protegidos con envíos rápidos a todo el país.",
+    title: "Asesoría en cada compra",
+    text: "Acompañamiento personalizado para armar tu rutina según objetivos reales de piel.",
   },
   {
-    title: "Marca consciente",
-    text: "Productos libres de crueldad, empaques responsables y procesos limpios.",
+    title: "Experiencia confiable",
+    text: "Pagos seguros, empaques cuidados y seguimiento activo hasta la entrega final.",
   },
 ];
 
 export default function HomePage() {
+  const whatsappUrl = buildWhatsAppUrl(
+    "Hola DyCosmetic, quiero una recomendación personalizada para mi piel."
+  );
+
   return (
     <>
       <Navbar />
@@ -31,8 +36,8 @@ export default function HomePage() {
             <p className="eyebrow">Beneficios</p>
             <h2>Rutinas que elevan tu piel</h2>
             <p className="muted">
-              Diseñamos productos que combinan ciencia, sensorialidad y resultados
-              rápidos para tu día a día.
+              Diseñamos productos que combinan eficacia clínica, sensorialidad y un enfoque
+              práctico para resultados visibles.
             </p>
           </div>
           <Features />
@@ -42,17 +47,17 @@ export default function HomePage() {
           <div className="container trust-grid">
             <div className="section-header">
               <p className="eyebrow">Confianza DyCosmetic</p>
-              <h2>Compromiso con calidad y bienestar</h2>
+              <h2>Compromiso real con calidad y bienestar</h2>
               <p className="muted">
-                Más que cosmética: te acompañamos con asesoría experta, procesos
-                transparentes y estándares de laboratorio.
+                Más que cosmética: estándares de formulación, seguimiento cercano y una experiencia
+                de compra diseñada para simplificar tu rutina.
               </p>
               <div className="actions">
                 <Link className="btn btn-primary" href="/catalog">
                   Ver catálogo
                 </Link>
-                <Link className="btn btn-ghost" href="#benefits">
-                  Conocer más
+                <Link className="btn btn-ghost" href={whatsappUrl} target="_blank" rel="noreferrer">
+                  Hablar con asesor
                 </Link>
               </div>
             </div>
@@ -63,6 +68,24 @@ export default function HomePage() {
                   <p className="muted">{item.text}</p>
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="section section-cta">
+          <div className="container cta-card">
+            <p className="eyebrow">Tu rutina empieza hoy</p>
+            <h2>Recibe asesoría rápida y una recomendación adaptada a tu piel</h2>
+            <p className="muted">
+              Escríbenos por WhatsApp y te ayudamos a elegir los productos correctos sin complicaciones.
+            </p>
+            <div className="actions">
+              <Link className="btn btn-primary" href={whatsappUrl} target="_blank" rel="noreferrer">
+                Solicitar asesoría
+              </Link>
+              <Link className="btn btn-ghost" href="/catalog">
+                Explorar catálogo
+              </Link>
             </div>
           </div>
         </section>

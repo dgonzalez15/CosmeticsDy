@@ -1,52 +1,48 @@
 import { NextResponse } from "next/server";
 import { createProduct, readProducts, type Product } from "../../../lib/productsStore";
+import { requireAdmin } from "../../../lib/auth";
+import { parseCreateProductPayload } from "../../../lib/productValidation";
+import { audit } from "../../../lib/audit";
 
 export const runtime = "nodejs";
 
-function isAuthorized(request: Request) {
-  const expectedUser = process.env.ADMIN_USERNAME || "admin";
-  const expectedPass = process.env.ADMIN_PASSWORD || "admin123";
-
-  const header = request.headers.get("authorization");
-  if (!header?.startsWith("Basic ")) return false;
-
-  const base64 = header.slice("Basic ".length);
-  const decoded = Buffer.from(base64, "base64").toString("utf8");
-  const [user, pass] = decoded.split(":");
-  return user === expectedUser && pass === expectedPass;
-}
-
-export async function GET() {
-  const products = await readProducts();
-  return NextResponse.json(products, { status: 200 });
+export async function GET(request: Request) {
+  try {
+    const includeInactive = new URL(request.url).searchParams.get("includeInactive") === "true";
+    if (includeInactive) {
+      const auth = await requireAdmin();
+      if (auth.response) return auth.response;
+    }
+    const products = await readProducts(includeInactive);
+    return NextResponse.json(products, { status: 200 });
+  } catch (error) {
+    console.error("[products][GET]", error);
+    return NextResponse.json({ error: "No se pudieron cargar los productos." }, { status: 500 });
+  }
 }
 
 export async function POST(request: Request) {
-  if (!isAuthorized(request)) {
-    return new NextResponse("Autenticación requerida", {
-      status: 401,
-      headers: { "WWW-Authenticate": 'Basic realm="Admin Area"' },
-    });
-  }
+  const auth = await requireAdmin(request, true);
+  if (auth.response) return auth.response;
 
-  let body: Partial<Product>;
+  let body: unknown;
   try {
-    body = (await request.json()) as Partial<Product>;
+    body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid JSON in request body" }, { status: 400 });
+    return NextResponse.json({ error: "JSON inválido en el body." }, { status: 400 });
   }
 
-  if (!body?.name || typeof body.name !== "string") {
-    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  const parsed = parseCreateProductPayload(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
-  const newProduct: Product = await createProduct({
-    name: body.name,
-    description: body.description || "",
-    price: typeof body.price === "number" ? body.price : 0,
-    category: body.category || "",
-    image: body.image || "",
-  });
-
-  return NextResponse.json(newProduct, { status: 201 });
+  try {
+    const newProduct: Product = await createProduct(parsed.data);
+    await audit("PRODUCT_CREATED", "Product", newProduct.id, auth.session!.userId);
+    return NextResponse.json(newProduct, { status: 201 });
+  } catch (error) {
+    console.error("[products][POST]", error);
+    return NextResponse.json({ error: "No se pudo crear el producto." }, { status: 500 });
+  }
 }

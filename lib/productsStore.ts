@@ -1,282 +1,75 @@
-import { promises as fs } from "fs";
-import path from "path";
+import { Prisma } from "@prisma/client";
+import { prisma } from "./prisma";
 
-export type Product = {
-  id: string;
-  name: string;
-  description?: string;
-  price?: number;
-  category?: string;
-  image?: string;
-};
+export type Product = { id: string; slug: string; name: string; description?: string; price?: number; priceCents: number; category?: string; image?: string; stock: number; onHand: number; reserved: number; active: boolean };
+type ProductInput = { name: string; description?: string; price?: number; category?: string; image?: string; active?: boolean; stock?: number };
 
-type ProductInput = Omit<Product, "id">;
-
-const dataDir = path.join(process.cwd(), "data");
-const dataFile = path.join(dataDir, "products.json");
-
-let pgPool: import("pg").Pool | null = null;
-
-function isDatabaseEnabled() {
-  return Boolean(process.env.DATABASE_URL);
+function slugify(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "producto";
 }
 
-async function getPgPool() {
-  if (pgPool) return pgPool;
-  const dbUrl = process.env.DATABASE_URL;
-  if (!dbUrl) return null;
-
-  const { Pool } = await import("pg");
-
-  const needsSsl =
-    process.env.PGSSL === "true" ||
-    /railway\.app|neon\.tech|supabase\.co|render\.com/i.test(dbUrl);
-
-  pgPool = new Pool(
-    needsSsl
-      ? { connectionString: dbUrl, ssl: { rejectUnauthorized: false } }
-      : { connectionString: dbUrl }
-  );
-
-  return pgPool;
+async function uniqueSlug(name: string, currentId?: string) {
+  const base = slugify(name);
+  for (let index = 0; index < 100; index++) {
+    const slug = index ? `${base}-${index + 1}` : base;
+    const found = await prisma.product.findUnique({ where: { slug }, select: { id: true } });
+    if (!found || found.id === currentId) return slug;
+  }
+  return `${base}-${Date.now()}`;
 }
 
-async function readProductsFromDb(): Promise<Product[]> {
-  const pool = await getPgPool();
-  if (!pool) return [];
-  const res = await pool.query(
-    "SELECT id, name, description, price, category, image FROM products ORDER BY name"
-  );
-  return res.rows as Product[];
+const include = { category: true, images: { orderBy: { position: "asc" as const } }, inventory: true };
+type ProductRow = Prisma.ProductGetPayload<{ include: typeof include }>;
+
+function present(row: ProductRow): Product {
+  const onHand = row.inventory?.onHand || 0;
+  const reserved = row.inventory?.reserved || 0;
+  return { id: row.id, slug: row.slug, name: row.name, description: row.description, price: row.priceCents / 100, priceCents: row.priceCents, category: row.category?.name || "", image: row.images[0]?.url || "", stock: Math.max(0, onHand - reserved), onHand, reserved, active: row.active };
 }
 
-async function getProductFromDb(id: string): Promise<Product | null> {
-  const pool = await getPgPool();
-  if (!pool) return null;
-  const res = await pool.query(
-    "SELECT id, name, description, price, category, image FROM products WHERE id = $1",
-    [id]
-  );
-  return (res.rows[0] as Product | undefined) ?? null;
+export async function readProducts(includeInactive = false) {
+  const rows = await prisma.product.findMany({ where: includeInactive ? {} : { active: true }, include, orderBy: { name: "asc" } });
+  return rows.map(present);
 }
 
-async function createProductInDb(product: Product): Promise<Product> {
-  const pool = await getPgPool();
-  if (!pool) return product;
-
-  await pool.query(
-    "INSERT INTO products (id, name, description, price, category, image) VALUES ($1,$2,$3,$4,$5,$6)",
-    [
-      product.id,
-      product.name,
-      product.description || "",
-      typeof product.price === "number" ? product.price : 0,
-      product.category || "",
-      product.image || "",
-    ]
-  );
-
-  return product;
+export async function getProduct(idOrSlug: string) {
+  const row = await prisma.product.findFirst({ where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] }, include });
+  return row ? present(row) : null;
 }
 
-async function updateProductInDb(id: string, patch: Partial<ProductInput>): Promise<Product | null> {
-  const existing = await getProductFromDb(id);
+export async function createProduct(input: ProductInput) {
+  const slug = await uniqueSlug(input.name);
+  const categoryName = input.category?.trim();
+  const row = await prisma.product.create({ data: {
+    slug, name: input.name, description: input.description || "", priceCents: Math.round((input.price || 0) * 100), active: input.active ?? true,
+    category: categoryName ? { connectOrCreate: { where: { slug: slugify(categoryName) }, create: { name: categoryName, slug: slugify(categoryName) } } } : undefined,
+    images: input.image ? { create: { url: input.image, alt: input.name } } : undefined,
+    inventory: { create: { onHand: Math.max(0, Math.trunc(input.stock || 0)) } },
+  }, include });
+  return present(row);
+}
+
+export async function updateProduct(id: string, patch: Partial<ProductInput>) {
+  const existing = await prisma.product.findUnique({ where: { id }, include });
   if (!existing) return null;
-
-  const updated: Product = {
-    ...existing,
-    ...patch,
-    id,
-  };
-
-  const pool = await getPgPool();
-  if (!pool) return updated;
-
-  await pool.query(
-    "UPDATE products SET name = $2, description = $3, price = $4, category = $5, image = $6 WHERE id = $1",
-    [
-      id,
-      updated.name,
-      updated.description || "",
-      typeof updated.price === "number" ? updated.price : 0,
-      updated.category || "",
-      updated.image || "",
-    ]
-  );
-
-  return updated;
-}
-
-async function deleteProductFromDb(id: string): Promise<boolean> {
-  const pool = await getPgPool();
-  if (!pool) return false;
-  const res = await pool.query("DELETE FROM products WHERE id = $1", [id]);
-  return (res.rowCount ?? 0) > 0;
-}
-
-async function ensureDataFile() {
-  await fs.mkdir(dataDir, { recursive: true });
-  try {
-    await fs.access(dataFile);
-  } catch {
-    await fs.writeFile(dataFile, "[]", "utf8");
-  }
-}
-
-async function readProductsFromFile(): Promise<Product[]> {
-  await ensureDataFile();
-  const raw = await fs.readFile(dataFile, "utf8");
-  try {
-    const json = JSON.parse(raw);
-    return Array.isArray(json) ? (json as Product[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-async function writeProductsToFile(products: Product[]): Promise<void> {
-  await ensureDataFile();
-  await fs.writeFile(dataFile, JSON.stringify(products, null, 2), "utf8");
-}
-
-export async function readProducts(): Promise<Product[]> {
-  if (isDatabaseEnabled()) {
-    try {
-      return await readProductsFromDb();
-    } catch {
-      return await readProductsFromFile();
+  if (patch.stock !== undefined && patch.stock < (existing.inventory?.reserved || 0)) throw new Error("STOCK_BELOW_RESERVED");
+  const categoryName = patch.category?.trim();
+  const row = await prisma.$transaction(async (tx) => {
+    if (patch.image !== undefined) {
+      await tx.productImage.deleteMany({ where: { productId: id } });
+      if (patch.image) await tx.productImage.create({ data: { productId: id, url: patch.image, alt: patch.name || existing.name } });
     }
-  }
-
-  return await readProductsFromFile();
+    if (patch.stock !== undefined) await tx.inventoryBalance.upsert({ where: { productId: id }, update: { onHand: Math.max(0, Math.trunc(patch.stock)), version: { increment: 1 } }, create: { productId: id, onHand: Math.max(0, Math.trunc(patch.stock)) } });
+    return tx.product.update({ where: { id }, data: {
+      name: patch.name, slug: patch.name ? await uniqueSlug(patch.name, id) : undefined, description: patch.description,
+      priceCents: patch.price === undefined ? undefined : Math.round(patch.price * 100), active: patch.active,
+      category: patch.category === undefined ? undefined : categoryName ? { connectOrCreate: { where: { slug: slugify(categoryName) }, create: { name: categoryName, slug: slugify(categoryName) } } } : { disconnect: true },
+    }, include });
+  });
+  return present(row);
 }
 
-export async function writeProducts(products: Product[]): Promise<void> {
-  if (isDatabaseEnabled()) {
-    try {
-      const pool = await getPgPool();
-      if (!pool) {
-        await writeProductsToFile(products);
-        return;
-      }
-
-      await pool.query("BEGIN");
-      for (const p of products) {
-        await pool.query(
-          `INSERT INTO products (id, name, description, price, category, image)
-           VALUES ($1,$2,$3,$4,$5,$6)
-           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, price = EXCLUDED.price, category = EXCLUDED.category, image = EXCLUDED.image`,
-          [p.id, p.name, p.description || "", p.price || 0, p.category || "", p.image || ""]
-        );
-      }
-
-      const ids = products.map((p) => p.id);
-      if (ids.length === 0) {
-        await pool.query("DELETE FROM products");
-      } else {
-        await pool.query("DELETE FROM products WHERE NOT (id = ANY($1))", [ids]);
-      }
-
-      await pool.query("COMMIT");
-      return;
-    } catch {
-      try {
-        await fs.writeFile(dataFile, JSON.stringify(products, null, 2), "utf8");
-        return;
-      } catch {
-        // If both fail, throw original error to the caller
-      }
-    }
-  }
-
-  await writeProductsToFile(products);
-}
-
-export async function getProduct(id: string): Promise<Product | null> {
-  if (isDatabaseEnabled()) {
-    try {
-      return await getProductFromDb(id);
-    } catch {
-      const products = await readProductsFromFile();
-      return products.find((p) => p.id === id) ?? null;
-    }
-  }
-
-  const products = await readProductsFromFile();
-  return products.find((p) => p.id === id) ?? null;
-}
-
-export async function createProduct(input: ProductInput): Promise<Product> {
-  const product: Product = {
-    id: generateId(),
-    name: input.name,
-    description: input.description || "",
-    price: typeof input.price === "number" ? input.price : 0,
-    category: input.category || "",
-    image: input.image || "",
-  };
-
-  if (isDatabaseEnabled()) {
-    try {
-      return await createProductInDb(product);
-    } catch {
-      const products = await readProductsFromFile();
-      products.push(product);
-      await writeProductsToFile(products);
-      return product;
-    }
-  }
-
-  const products = await readProductsFromFile();
-  products.push(product);
-  await writeProductsToFile(products);
-  return product;
-}
-
-export async function updateProduct(id: string, patch: Partial<ProductInput>): Promise<Product | null> {
-  if (isDatabaseEnabled()) {
-    try {
-      return await updateProductInDb(id, patch);
-    } catch {
-      const products = await readProductsFromFile();
-      const index = products.findIndex((p) => p.id === id);
-      if (index === -1) return null;
-      const updated: Product = { ...products[index], ...patch, id };
-      products[index] = updated;
-      await writeProductsToFile(products);
-      return updated;
-    }
-  }
-
-  const products = await readProductsFromFile();
-  const index = products.findIndex((p) => p.id === id);
-  if (index === -1) return null;
-  const updated: Product = { ...products[index], ...patch, id };
-  products[index] = updated;
-  await writeProductsToFile(products);
-  return updated;
-}
-
-export async function deleteProduct(id: string): Promise<boolean> {
-  if (isDatabaseEnabled()) {
-    try {
-      return await deleteProductFromDb(id);
-    } catch {
-      const products = await readProductsFromFile();
-      const next = products.filter((p) => p.id !== id);
-      const deleted = next.length !== products.length;
-      if (deleted) await writeProductsToFile(next);
-      return deleted;
-    }
-  }
-
-  const products = await readProductsFromFile();
-  const next = products.filter((p) => p.id !== id);
-  const deleted = next.length !== products.length;
-  if (deleted) await writeProductsToFile(next);
-  return deleted;
-}
-
-export function generateId() {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+export async function deleteProduct(id: string) {
+  const result = await prisma.product.updateMany({ where: { id }, data: { active: false } });
+  return result.count > 0;
 }

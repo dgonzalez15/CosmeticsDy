@@ -11,6 +11,11 @@ GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
+port_in_use() {
+  local port="$1"
+  lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
+}
+
 # Resolver intérprete Python (Windows Git Bash / Linux)
 PYTHON=""
 if [ -x "./.venv/Scripts/python.exe" ]; then
@@ -34,6 +39,11 @@ if ! command -v node &> /dev/null; then
     exit 1
 fi
 
+if [ ! -d "node_modules" ]; then
+  echo "📦 Instalando dependencias Node con lockfile..."
+  npm ci
+fi
+
 echo "${BLUE}📦 Configurando entorno virtual de Python...${NC}"
 
 # Crear .venv si no existe (local)
@@ -41,19 +51,34 @@ if [ ! -d ".venv" ]; then
   "$PYTHON" -m venv .venv
 fi
 
-if [ -x "./.venv/Scripts/python.exe" ]; then
-  PYTHON="./.venv/Scripts/python.exe"
-elif [ -x "./.venv/bin/python" ]; then
+# Detectar Python del venv (macOS/Linux usa bin/, Windows usa Scripts/)
+if [ -x "./.venv/bin/python" ]; then
   PYTHON="./.venv/bin/python"
+elif [ -x "./.venv/Scripts/python.exe" ]; then
+  PYTHON="./.venv/Scripts/python.exe"
 fi
 
-"$PYTHON" -m pip install -r requirements.txt > /dev/null 2>&1
+"$PYTHON" -m pip install -q -r requirements.txt
 
 echo "${GREEN}✅ Dependencias instaladas${NC}"
 echo ""
 
-echo "${BLUE}🐍 Iniciando backend de Inventario (FastAPI) en puerto 5000...${NC}"
-"$PYTHON" -m uvicorn main:app --host 0.0.0.0 --port 5000 --reload > /dev/null 2>&1 &
+# En macOS, el puerto 5000 suele estar ocupado por servicios del sistema (AirTunes/Control Center).
+# Usamos 5050 por defecto y, si está ocupado, buscamos uno alternativo.
+PYTHON_PORT="${PYTHON_PORT:-5050}"
+if port_in_use "$PYTHON_PORT"; then
+  for candidate in 5050 5051 5052 8000 8001; do
+    if ! port_in_use "$candidate"; then
+      PYTHON_PORT="$candidate"
+      break
+    fi
+  done
+fi
+
+export PYTHON_BACKEND_URL="http://127.0.0.1:${PYTHON_PORT}"
+
+echo "${BLUE}🐍 Iniciando backend de Inventario (FastAPI) en puerto ${PYTHON_PORT}...${NC}"
+"$PYTHON" -m uvicorn main:app --host 127.0.0.1 --port "$PYTHON_PORT" --reload > .start-all-python.log 2>&1 &
 PYTHON_PID=$!
 
 echo "${GREEN}✅ Backend Python iniciado (PID: $PYTHON_PID)${NC}"
@@ -63,7 +88,7 @@ echo ""
 sleep 2
 
 echo "${BLUE}⚡ Iniciando Landing (Next.js) en puerto 3007...${NC}"
-npm run dev -- -p 3007 > /dev/null 2>&1 &
+PYTHON_BACKEND_URL="http://127.0.0.1:${PYTHON_PORT}" npm run dev > .start-all-next.log 2>&1 &
 NEXT_PID=$!
 
 echo ""
@@ -75,9 +100,13 @@ echo "🛍️  Catálogo (Next):     http://localhost:3007/catalog"
 echo "📦 Inventario (UI legacy): http://localhost:3007/inventory"
 echo "🔐 Admin (Next):        http://localhost:3007/admin"
 echo ""
-echo "API Inventario (Python):         http://127.0.0.1:5000/api/ping"
+echo "API Inventario (Python):         http://127.0.0.1:${PYTHON_PORT}/api/ping"
 echo "API Inventario (vía Next proxy): http://localhost:3007/inventory-api/api/ping"
 echo "API Productos (Next):            http://localhost:3007/api/products"
+echo ""
+echo "Logs:"
+echo "- FastAPI: .start-all-python.log"
+echo "- Next:    .start-all-next.log"
 echo ""
 echo "Para detener los servidores presiona Ctrl+C"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

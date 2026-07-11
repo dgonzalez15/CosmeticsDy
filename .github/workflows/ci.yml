@@ -1,0 +1,38 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_DB: dycosmetic, POSTGRES_USER: dycosmetic, POSTGRES_PASSWORD: ci-password }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dycosmetic" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://dycosmetic:ci-password@localhost:5432/dycosmetic
+      DIRECT_URL: postgresql://dycosmetic:ci-password@localhost:5432/dycosmetic
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_BOOTSTRAP_PASSWORD: ci-only-password-change-me
+      SESSION_SECRET: ci-only-session-secret-at-least-32-chars
+      INVENTORY_SERVICE_TOKEN: ci-only-inventory-token
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3007
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: npm ci
+      - run: npx prisma generate && npm run db:deploy && npm run db:seed
+      - run: npm run lint && npm run typecheck && npm test && npm run build
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check main.py tests/test_inventory.py && pytest
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

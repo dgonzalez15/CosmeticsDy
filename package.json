@@ -1,28 +1,45 @@
 {
   "name": "dycosmetic-landing",
   "version": "1.0.0",
-  "description": "Landing page y catálogo de DyCosmetic construidos con Next.js 14 (App Router)",
+  "description": "E-commerce DyCosmetic con Next.js 16, Prisma y PostgreSQL",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -p 3007",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
-    "migrate:pg": "node scripts/migrate-to-pg.js"
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "next": "14.2.5",
-    "pg": "^8.13.1",
-    "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "@prisma/client": "6.19.3",
+    "next": "16.2.9",
+    "pg": "8.16.3",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "zod": "4.4.3"
   },
   "devDependencies": {
-    "@types/node": "20.14.12",
-    "@types/pg": "^8.16.0",
-    "@types/react": "18.3.4",
-    "@types/react-dom": "18.3.0",
-    "eslint": "8.57.0",
-    "eslint-config-next": "14.2.5",
-    "typescript": "5.4.5"
+    "@playwright/test": "1.61.1",
+    "@types/node": "24.10.0",
+    "@types/pg": "8.15.6",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "eslint": "9.39.1",
+    "eslint-config-next": "16.2.9",
+    "prisma": "6.19.3",
+    "tsx": "4.22.4",
+    "typescript": "6.0.3",
+    "vitest": "4.1.9"
+  },
+  "overrides": {
+    "brace-expansion": "1.1.13",
+    "postcss": "8.5.10"
   }
 }

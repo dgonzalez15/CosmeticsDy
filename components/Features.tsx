@@ -103,23 +103,23 @@ function IconCheck() {
 const features: Array<{ icon: ReactNode; title: string; description: string }> = [
   {
     icon: <IconLeaf />,
-    title: "Activos inteligentes",
-    description: "Formulaciones con péptidos, ceramidas y antioxidantes que trabajan en sinergia.",
+    title: "Ciencia cosmética",
+    description: "Formulaciones con péptidos, ceramidas y antioxidantes en concentraciones funcionales.",
   },
   {
     icon: <IconTruck />,
-    title: "Texturas sensoriales",
-    description: "Experiencia ligera, de rápida absorción y acabados suaves para cualquier tipo de piel.",
+    title: "Experiencia premium",
+    description: "Texturas elegantes, absorción rápida y acabados limpios para uso diario.",
   },
   {
     icon: <IconDiamond />,
-    title: "Asesoría experta",
-    description: "Acompañamiento personalizado para armar tu rutina según tus objetivos de cuidado.",
+    title: "Asesoría personalizada",
+    description: "Te guiamos por WhatsApp para construir una rutina según tu tipo de piel y objetivo.",
   },
   {
     icon: <IconCheck />,
-    title: "Entrega confiable",
-    description: "Logística cuidada, empaques seguros y seguimiento hasta que recibas tu pedido.",
+    title: "Compra confiable",
+    description: "Logística cuidada, pagos seguros y seguimiento de tu pedido en cada etapa.",
   },
 ];
 
