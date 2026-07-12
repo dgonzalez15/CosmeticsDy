@@ -54,7 +54,8 @@ export class DynamoProductRepository implements ProductRepository {
   async update(id: string, patch: Partial<Omit<ProductRecord, "id" | "createdAt">>) {
     const current = await this.getById(id);
     if (!current) return null;
-    const updated: ProductRecord = { ...current, ...patch, id: current.id, createdAt: current.createdAt };
+    const definedPatch = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const updated: ProductRecord = { ...current, ...definedPatch, id: current.id, createdAt: current.createdAt } as ProductRecord;
     const writes: NonNullable<TransactWriteCommandInput["TransactItems"]> = [
       { Put: { TableName: this.tables.products, Item: { ...updated, id: productKey(id), productId: id, entityType: "PRODUCT" }, ConditionExpression: "attribute_exists(id)" } },
     ];

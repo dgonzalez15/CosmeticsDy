@@ -29,6 +29,11 @@ export class MemoryInventoryRepository implements InventoryRepository {
     return value ? cloneBalance(value) : null;
   }
 
+  initialize(balance: InventoryRecord) {
+    if (this.balances.has(balance.productId)) throw new DomainError("INVENTORY_ALREADY_EXISTS", "El inventario ya existe", { productId: balance.productId });
+    this.balances.set(balance.productId, { ...cloneBalance(balance), available: balance.onHand - balance.reserved });
+  }
+
   async listMovements(productId: string, limit = 100) {
     return this.movements.filter((movement) => movement.productId === productId).slice(-limit).reverse().map(cloneMovement);
   }

@@ -1,5 +1,6 @@
-import { Prisma } from "@prisma/client";
-import { prisma } from "./prisma";
+import { randomUUID } from "node:crypto";
+import type { ProductRecord } from "./domain/types";
+import { repositories } from "./repositories";
 
 export type Product = { id: string; slug: string; name: string; description?: string; price?: number; priceCents: number; category?: string; image?: string; stock: number; onHand: number; reserved: number; active: boolean };
 type ProductInput = { name: string; description?: string; price?: number; category?: string; image?: string; active?: boolean; stock?: number };
@@ -12,64 +13,56 @@ async function uniqueSlug(name: string, currentId?: string) {
   const base = slugify(name);
   for (let index = 0; index < 100; index++) {
     const slug = index ? `${base}-${index + 1}` : base;
-    const found = await prisma.product.findUnique({ where: { slug }, select: { id: true } });
+    const found = await repositories.products.getBySlug(slug);
     if (!found || found.id === currentId) return slug;
   }
   return `${base}-${Date.now()}`;
 }
 
-const include = { category: true, images: { orderBy: { position: "asc" as const } }, inventory: true };
-type ProductRow = Prisma.ProductGetPayload<{ include: typeof include }>;
-
-function present(row: ProductRow): Product {
-  const onHand = row.inventory?.onHand || 0;
-  const reserved = row.inventory?.reserved || 0;
-  return { id: row.id, slug: row.slug, name: row.name, description: row.description, price: row.priceCents / 100, priceCents: row.priceCents, category: row.category?.name || "", image: row.images[0]?.url || "", stock: Math.max(0, onHand - reserved), onHand, reserved, active: row.active };
+async function present(row: ProductRecord): Promise<Product> {
+  const inventory = await repositories.inventory.get(row.id);
+  const onHand = inventory?.onHand || 0;
+  const reserved = inventory?.reserved || 0;
+  return { ...row, description: row.description, price: row.priceCents / 100, stock: Math.max(0, onHand - reserved), onHand, reserved };
 }
 
 export async function readProducts(includeInactive = false) {
-  const rows = await prisma.product.findMany({ where: includeInactive ? {} : { active: true }, include, orderBy: { name: "asc" } });
-  return rows.map(present);
+  return Promise.all((await repositories.products.list(includeInactive)).map(present));
 }
 
 export async function getProduct(idOrSlug: string) {
-  const row = await prisma.product.findFirst({ where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] }, include });
+  const row = await repositories.products.getById(idOrSlug) || await repositories.products.getBySlug(idOrSlug);
   return row ? present(row) : null;
 }
 
 export async function createProduct(input: ProductInput) {
-  const slug = await uniqueSlug(input.name);
-  const categoryName = input.category?.trim();
-  const row = await prisma.product.create({ data: {
-    slug, name: input.name, description: input.description || "", priceCents: Math.round((input.price || 0) * 100), active: input.active ?? true,
-    category: categoryName ? { connectOrCreate: { where: { slug: slugify(categoryName) }, create: { name: categoryName, slug: slugify(categoryName) } } } : undefined,
-    images: input.image ? { create: { url: input.image, alt: input.name } } : undefined,
-    inventory: { create: { onHand: Math.max(0, Math.trunc(input.stock || 0)) } },
-  }, include });
-  return present(row);
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  const record: ProductRecord = { id, slug: await uniqueSlug(input.name), name: input.name, description: input.description || "", priceCents: Math.round((input.price || 0) * 100), category: input.category?.trim() || "", image: input.image || "", active: input.active ?? true, createdAt: now, updatedAt: now };
+  const stock = Math.max(0, Math.trunc(input.stock || 0));
+  await repositories.products.create(record, { productId: id, onHand: stock, reserved: 0, available: stock, reorderPoint: 3, version: 0, updatedAt: now });
+  return present(record);
 }
 
 export async function updateProduct(id: string, patch: Partial<ProductInput>) {
-  const existing = await prisma.product.findUnique({ where: { id }, include });
+  const existing = await repositories.products.getById(id);
   if (!existing) return null;
-  if (patch.stock !== undefined && patch.stock < (existing.inventory?.reserved || 0)) throw new Error("STOCK_BELOW_RESERVED");
-  const categoryName = patch.category?.trim();
-  const row = await prisma.$transaction(async (tx) => {
-    if (patch.image !== undefined) {
-      await tx.productImage.deleteMany({ where: { productId: id } });
-      if (patch.image) await tx.productImage.create({ data: { productId: id, url: patch.image, alt: patch.name || existing.name } });
-    }
-    if (patch.stock !== undefined) await tx.inventoryBalance.upsert({ where: { productId: id }, update: { onHand: Math.max(0, Math.trunc(patch.stock)), version: { increment: 1 } }, create: { productId: id, onHand: Math.max(0, Math.trunc(patch.stock)) } });
-    return tx.product.update({ where: { id }, data: {
-      name: patch.name, slug: patch.name ? await uniqueSlug(patch.name, id) : undefined, description: patch.description,
-      priceCents: patch.price === undefined ? undefined : Math.round(patch.price * 100), active: patch.active,
-      category: patch.category === undefined ? undefined : categoryName ? { connectOrCreate: { where: { slug: slugify(categoryName) }, create: { name: categoryName, slug: slugify(categoryName) } } } : { disconnect: true },
-    }, include });
+  if (patch.stock !== undefined) {
+    await repositories.inventory.adjust({ productId: id, newOnHand: Math.max(0, Math.trunc(patch.stock)), note: "Actualización de producto", adminUserId: "admin", idempotencyKey: `product-stock:${id}:${randomUUID()}` });
+  }
+  const updated = await repositories.products.update(id, {
+    name: patch.name,
+    slug: patch.name ? await uniqueSlug(patch.name, id) : undefined,
+    description: patch.description,
+    priceCents: patch.price === undefined ? undefined : Math.round(patch.price * 100),
+    category: patch.category?.trim(),
+    image: patch.image,
+    active: patch.active,
+    updatedAt: new Date().toISOString(),
   });
-  return present(row);
+  return updated ? present(updated) : null;
 }
 
 export async function deleteProduct(id: string) {
-  const result = await prisma.product.updateMany({ where: { id }, data: { active: false } });
-  return result.count > 0;
+  return Boolean(await repositories.products.update(id, { active: false, updatedAt: new Date().toISOString() }));
 }

@@ -7,7 +7,7 @@ export class MemoryProductRepository implements ProductRepository {
   private readonly products = new Map<string, ProductRecord>();
   private readonly inventory = new Map<string, InventoryRecord>();
 
-  constructor(products: ProductRecord[] = []) {
+  constructor(products: ProductRecord[] = [], private readonly onInventoryCreated?: (inventory: InventoryRecord) => void) {
     for (const product of products) this.products.set(product.id, clone(product));
   }
 
@@ -32,6 +32,7 @@ export class MemoryProductRepository implements ProductRepository {
     if (this.products.has(product.id) || await this.getBySlug(product.slug)) throw new Error("PRODUCT_ALREADY_EXISTS");
     this.products.set(product.id, clone(product));
     this.inventory.set(product.id, { ...inventory });
+    this.onInventoryCreated?.({ ...inventory });
     return clone(product);
   }
 
@@ -39,7 +40,8 @@ export class MemoryProductRepository implements ProductRepository {
     const current = this.products.get(id);
     if (!current) return null;
     if (patch.slug && patch.slug !== current.slug && await this.getBySlug(patch.slug)) throw new Error("PRODUCT_SLUG_ALREADY_EXISTS");
-    const updated = { ...current, ...patch, id: current.id, createdAt: current.createdAt };
+    const definedPatch = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const updated = { ...current, ...definedPatch, id: current.id, createdAt: current.createdAt } as ProductRecord;
     this.products.set(id, updated);
     return clone(updated);
   }
