@@ -1,16 +1,18 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { localInventory, localProducts } from "../data/localCatalog";
-import type { CartRepository, InventoryRepository, ProductRepository } from "./contracts";
+import type { CartRepository, GuestOrderRepository, InventoryRepository, ProductRepository } from "./contracts";
 import { DynamoCartRepository } from "./dynamodb/cartRepository";
 import { DynamoInventoryRepository } from "./dynamodb/inventoryRepository";
 import { DynamoProductRepository } from "./dynamodb/productRepository";
+import { DynamoGuestOrderRepository } from "./dynamodb/orderRepository";
 import { MemoryCartRepository } from "./memory/cartRepository";
 import { MemoryInventoryRepository } from "./memory/inventoryRepository";
 import { MemoryProductRepository } from "./memory/productRepository";
+import { MemoryGuestOrderRepository } from "./memory/orderRepository";
 
 export type DataProvider = "memory" | "dynamodb";
-export type Repositories = { products: ProductRepository; inventory: InventoryRepository; carts: CartRepository };
+export type Repositories = { products: ProductRepository; inventory: InventoryRepository; carts: CartRepository; orders: GuestOrderRepository };
 
 function required(name: string) {
   const value = process.env[name]?.trim();
@@ -21,7 +23,7 @@ function required(name: string) {
 function createMemoryRepositories(): Repositories {
   const inventory = new MemoryInventoryRepository(localInventory);
   const products = new MemoryProductRepository(localProducts, (balance) => inventory.initialize(balance));
-  return { products, inventory, carts: new MemoryCartRepository() };
+  return { products, inventory, carts: new MemoryCartRepository(), orders: new MemoryGuestOrderRepository() };
 }
 
 function createDynamoRepositories(): Repositories {
@@ -33,6 +35,7 @@ function createDynamoRepositories(): Repositories {
     products: new DynamoProductRepository(client, { products: required("DYNAMODB_PRODUCTS_TABLE"), inventory: inventoryTable }),
     inventory: new DynamoInventoryRepository(client, { inventory: inventoryTable, movements: required("DYNAMODB_INVENTORY_MOVEMENTS_TABLE"), operations: required("DYNAMODB_OPERATIONS_TABLE") }),
     carts: new DynamoCartRepository(client, required("DYNAMODB_CARTS_TABLE")),
+    orders: new DynamoGuestOrderRepository(client, required("DYNAMODB_ORDERS_TABLE")),
   };
 }
 

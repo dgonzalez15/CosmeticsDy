@@ -1,31 +1,50 @@
-import { createHash, randomBytes } from "node:crypto";
-import { Prisma } from "@prisma/client";
-import { prisma } from "./prisma";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import type { CartRecord, OrderRecord, PaymentRecord } from "./domain/types";
+import { repositories } from "./repositories";
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+const ecuadorDate = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guayaquil", year: "numeric", month: "2-digit", day: "2-digit" }).format(date).replaceAll("-", "");
+const safeEqual = (left: string, right: string) => {
+  const leftBuffer = Buffer.from(left);
+  const rightBuffer = Buffer.from(right);
+  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
+};
 
-export async function createGuestOrder(cartId: string, input: { name: string; email: string; phone: string; notes?: string; address: { province: string; city: string; line1: string; line2?: string; reference?: string } }) {
+export async function createGuestOrder(cart: CartRecord, input: { name: string; email: string; phone: string; notes?: string; address: { province: string; city: string; line1: string; line2?: string; reference?: string } }) {
+  if (!cart.items.length) throw new Error("EMPTY_CART");
+  const resolved = await Promise.all(cart.items.map(async (item) => {
+    const product = await repositories.products.getById(item.productId);
+    const inventory = await repositories.inventory.get(item.productId);
+    if (!product?.active || !inventory || inventory.available < item.quantity) throw new Error(`STOCK:${product?.name || item.productId}`);
+    return { id: randomUUID(), productId: product.id, productName: product.name, unitPriceCents: product.priceCents, quantity: item.quantity };
+  }));
   const lookupToken = randomBytes(24).toString("base64url");
-  const number = `DY-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${randomBytes(3).toString("hex").toUpperCase()}`;
-  const order = await prisma.$transaction(async (tx) => {
-    const cart = await tx.cart.findUnique({ where: { id: cartId }, include: { items: { include: { product: { include: { inventory: true } } } } } });
-    if (!cart?.items.length) throw new Error("EMPTY_CART");
-    for (const item of cart.items) {
-      const available = (item.product.inventory?.onHand || 0) - (item.product.inventory?.reserved || 0);
-      if (!item.product.active || available < item.quantity) throw new Error(`STOCK:${item.product.name}`);
-    }
-    const subtotalCents = cart.items.reduce((sum, item) => sum + item.product.priceCents * item.quantity, 0);
-    const created = await tx.order.create({ data: {
-      number, lookupTokenHash: digest(lookupToken), customerName: input.name, customerEmail: input.email.toLowerCase(), customerPhone: input.phone, notes: input.notes, subtotalCents,
-      address: { create: input.address },
-      items: { create: cart.items.map((item) => ({ productId: item.productId, productName: item.product.name, unitPriceCents: item.product.priceCents, quantity: item.quantity })) },
-    }, include: { items: true, address: true } });
-    await tx.cartItem.deleteMany({ where: { cartId } });
-    return created;
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-  return { order, lookupToken };
+  const createdAt = new Date();
+  const now = createdAt.toISOString();
+  const order: OrderRecord = {
+    id: randomUUID(),
+    number: `DY-${ecuadorDate(createdAt)}-${randomBytes(3).toString("hex").toUpperCase()}`,
+    lookupTokenHash: digest(lookupToken),
+    status: "PENDING_QUOTE",
+    customerName: input.name,
+    customerEmail: input.email.toLowerCase(),
+    customerPhone: input.phone,
+    currency: "USD",
+    subtotalCents: resolved.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0),
+    inventoryReserved: false,
+    notes: input.notes,
+    address: input.address,
+    items: resolved,
+    createdAt: now,
+    updatedAt: now,
+  };
+  return { order: await repositories.orders.create(order), lookupToken };
 }
 
 export async function findGuestOrder(id: string, token: string) {
-  return prisma.order.findFirst({ where: { id, lookupTokenHash: digest(token) }, include: { items: true, address: true, shippingQuote: true, payments: { include: { receipt: { select: { id: true, originalName: true, size: true, uploadedAt: true, reviewedAt: true, reviewNote: true } } } } } });
+  const order = await repositories.orders.getById(id);
+  if (!order || !safeEqual(order.lookupTokenHash, digest(token))) return null;
+  const response = { ...order } as Partial<OrderRecord>;
+  delete response.lookupTokenHash;
+  return { ...response, shippingCents: order.shippingCents ?? null, totalCents: order.totalCents ?? null, payments: [] as PaymentRecord[] };
 }

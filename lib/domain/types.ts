@@ -41,7 +41,7 @@ export type CartRecord = { id: string; tokenHash: string; items: CartItemRecord[
 export type OrderStatus = "PENDING_QUOTE" | "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "COMPLETED" | "CANCELLED" | "EXPIRED";
 export type PaymentStatus = "PENDING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "REFUNDED";
 export type AddressRecord = { province: string; city: string; line1: string; line2?: string; reference?: string };
-export type OrderItemRecord = { productId: string; productName: string; unitPriceCents: number; quantity: number };
+export type OrderItemRecord = { id: string; productId: string; productName: string; unitPriceCents: number; quantity: number };
 export type ShippingQuoteRecord = { amountCents: number; note?: string; expiresAt: string; createdById: string; createdAt: string };
 
 export type OrderRecord = {

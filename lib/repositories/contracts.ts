@@ -37,7 +37,13 @@ export interface CartRepository {
   deleteExpired(nowEpoch: number): Promise<number>;
 }
 
-export interface OrderRepository {
+export interface GuestOrderRepository {
+  create(order: OrderRecord): Promise<OrderRecord>;
+  getById(id: string): Promise<OrderRecord | null>;
+  getByNumber(number: string): Promise<OrderRecord | null>;
+}
+
+export interface OrderRepository extends GuestOrderRepository {
   create(order: OrderRecord): Promise<OrderRecord>;
   getById(id: string): Promise<OrderRecord | null>;
   getByNumber(number: string): Promise<OrderRecord | null>;

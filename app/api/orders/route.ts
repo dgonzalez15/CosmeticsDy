@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getCart } from "../../../lib/cart";
+import { getCart, putCart } from "../../../lib/cart";
 import { createGuestOrder } from "../../../lib/orders";
 
 const schema = z.object({
@@ -14,7 +14,8 @@ export async function POST(request: Request) {
   const cart = await getCart();
   if (!cart) return NextResponse.json({ error: "El carrito está vacío" }, { status: 400 });
   try {
-    const result = await createGuestOrder(cart.id, parsed.data);
+    const result = await createGuestOrder(cart, parsed.data);
+    await putCart({ ...cart, items: [] });
     return NextResponse.json({ id: result.order.id, number: result.order.number, lookupToken: result.lookupToken, status: result.order.status }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
