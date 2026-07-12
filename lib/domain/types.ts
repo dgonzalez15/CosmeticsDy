@@ -15,6 +15,7 @@ export type InventoryRecord = {
   productId: string;
   onHand: number;
   reserved: number;
+  available: number;
   reorderPoint: number;
   version: number;
   updatedAt: string;
@@ -70,4 +71,3 @@ export type PaymentRecord = { id: string; orderId: string; method: "BANK_TRANSFE
 export type AdminUserRecord = { id: string; email: string; passwordHash: string; active: boolean; createdAt: string; updatedAt: string };
 export type AdminSessionRecord = { tokenHash: string; userId: string; csrfHash: string; expiresAtEpoch: number; revokedAt?: string; createdAt: string };
 export type AuditRecord = { id: string; action: string; entityType: string; entityId?: string; adminUserId?: string; metadata?: Record<string, unknown>; createdAt: string };
-

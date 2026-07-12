@@ -4,7 +4,7 @@ import type { InventoryRecord } from "../lib/domain/types";
 import { MemoryInventoryRepository } from "../lib/repositories/memory/inventoryRepository";
 
 const clock = () => new Date("2026-07-11T20:00:00.000Z");
-const balance = (productId: string, onHand: number, reserved = 0): InventoryRecord => ({ productId, onHand, reserved, reorderPoint: 2, version: 0, updatedAt: clock().toISOString() });
+const balance = (productId: string, onHand: number, reserved = 0): InventoryRecord => ({ productId, onHand, reserved, available: onHand - reserved, reorderPoint: 2, version: 0, updatedAt: clock().toISOString() });
 
 describe("inventario transaccional en memoria", () => {
   it("reserva, vende y registra movimientos", async () => {

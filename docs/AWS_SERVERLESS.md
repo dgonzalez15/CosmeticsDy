@@ -61,6 +61,7 @@ La primera implementación usará tablas separadas para reducir complejidad oper
 | Products | `id` | `slug`, `active-name`, `category` |
 | Inventory | `productId` | ninguno |
 | InventoryMovements | `productId + createdAtId` | `idempotencyKey` |
+| Operations | `idempotencyKey` | ninguno |
 | Carts | `tokenHash` | `expiresAt` |
 | Orders | `id` | `number`, `status-createdAt`, `customerEmail` |
 | Payments | `id` | `orderId`, `idempotencyKey` |
@@ -126,4 +127,3 @@ aws sts get-caller-identity
 npx cdk bootstrap
 npx cdk deploy DyCosmeticStaging
 ```
-

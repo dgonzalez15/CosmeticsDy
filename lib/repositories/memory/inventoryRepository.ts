@@ -21,7 +21,7 @@ export class MemoryInventoryRepository implements InventoryRepository {
   private readonly completedOperations = new Set<string>();
 
   constructor(initialBalances: InventoryRecord[] = [], private readonly now: () => Date = () => new Date()) {
-    for (const balance of initialBalances) this.balances.set(balance.productId, cloneBalance(balance));
+    for (const balance of initialBalances) this.balances.set(balance.productId, { ...cloneBalance(balance), available: balance.onHand - balance.reserved });
   }
 
   async get(productId: string) {
@@ -39,7 +39,7 @@ export class MemoryInventoryRepository implements InventoryRepository {
     if (!Number.isInteger(input.newOnHand) || input.newOnHand < 0) throw new DomainError("INVALID_QUANTITY", "La existencia debe ser un entero no negativo");
     if (input.newOnHand < current.reserved) throw new DomainError("STOCK_BELOW_RESERVED", "La existencia no puede ser menor que la reserva", { productId: input.productId, reserved: current.reserved });
     const quantity = input.newOnHand - current.onHand;
-    const updated = this.update(current, { onHand: input.newOnHand });
+    const updated = this.update(current, { onHand: input.newOnHand, available: input.newOnHand - current.reserved });
     this.record(updated.productId, "ADJUSTMENT", quantity, input.idempotencyKey, undefined, input.note, input.adminUserId);
     this.completedOperations.add(input.idempotencyKey);
     return cloneBalance(updated);
@@ -48,14 +48,14 @@ export class MemoryInventoryRepository implements InventoryRepository {
   async reserve(input: { items: StockMutationItem[]; reference: string; idempotencyKey: string }) {
     return this.mutate(input, "RESERVATION", (balance, quantity) => {
       if (balance.onHand - balance.reserved < quantity) throw new DomainError("INSUFFICIENT_STOCK", "Stock insuficiente", { productId: balance.productId, available: balance.onHand - balance.reserved, requested: quantity });
-      return { reserved: balance.reserved + quantity };
+      return { reserved: balance.reserved + quantity, available: balance.available - quantity };
     });
   }
 
   async release(input: { items: StockMutationItem[]; reference: string; idempotencyKey: string }) {
     return this.mutate(input, "RELEASE", (balance, quantity) => {
       if (balance.reserved < quantity) throw new DomainError("INSUFFICIENT_RESERVATION", "Reserva insuficiente", { productId: balance.productId, reserved: balance.reserved, requested: quantity });
-      return { reserved: balance.reserved - quantity };
+      return { reserved: balance.reserved - quantity, available: balance.available + quantity };
     }, -1);
   }
 
@@ -105,4 +105,3 @@ export class MemoryInventoryRepository implements InventoryRepository {
     this.movements.push({ id: randomUUID(), productId, type, quantity, idempotencyKey, reference, note, adminUserId, createdAt: this.now().toISOString() });
   }
 }
-
