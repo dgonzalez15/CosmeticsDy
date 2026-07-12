@@ -24,7 +24,12 @@ export interface InventoryRepository {
   get(productId: string): Promise<InventoryRecord | null>;
   listMovements(productId: string, limit?: number): Promise<InventoryMovementRecord[]>;
   adjust(input: { productId: string; newOnHand: number; note: string; adminUserId: string; idempotencyKey: string }): Promise<InventoryRecord>;
+  reserve(input: { items: StockMutationItem[]; reference: string; idempotencyKey: string }): Promise<InventoryRecord[]>;
+  release(input: { items: StockMutationItem[]; reference: string; idempotencyKey: string }): Promise<InventoryRecord[]>;
+  commitSale(input: { items: StockMutationItem[]; reference: string; idempotencyKey: string }): Promise<InventoryRecord[]>;
 }
+
+export type StockMutationItem = { productId: string; quantity: number };
 
 export interface CartRepository {
   getByTokenHash(tokenHash: string): Promise<CartRecord | null>;
@@ -67,4 +72,3 @@ export interface ReceiptStorage {
   createDownload(objectKey: string): Promise<{ downloadUrl: string; expiresInSeconds: number }>;
   delete(objectKey: string): Promise<void>;
 }
-
