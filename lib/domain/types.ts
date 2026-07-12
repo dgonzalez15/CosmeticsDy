@@ -70,4 +70,5 @@ export type PaymentRecord = { id: string; orderId: string; method: "BANK_TRANSFE
 
 export type AdminUserRecord = { id: string; email: string; passwordHash: string; active: boolean; createdAt: string; updatedAt: string };
 export type AdminSessionRecord = { tokenHash: string; userId: string; csrfHash: string; expiresAtEpoch: number; revokedAt?: string; createdAt: string };
+export type LoginAttemptRecord = { identifierHash: string; attempts: number; windowStartedAtEpoch: number; blockedUntilEpoch?: number; expiresAtEpoch: number };
 export type AuditRecord = { id: string; action: string; entityType: string; entityId?: string; adminUserId?: string; metadata?: Record<string, unknown>; createdAt: string };

@@ -5,6 +5,7 @@ import type {
   CartRecord,
   InventoryMovementRecord,
   InventoryRecord,
+  LoginAttemptRecord,
   OrderRecord,
   OrderStatus,
   PaymentRecord,
@@ -64,9 +65,16 @@ export interface PaymentRepository {
 
 export interface SessionRepository {
   getUserByEmail(email: string): Promise<AdminUserRecord | null>;
+  getUserById(id: string): Promise<AdminUserRecord | null>;
   getSession(tokenHash: string): Promise<AdminSessionRecord | null>;
   putSession(session: AdminSessionRecord): Promise<void>;
   revokeSession(tokenHash: string, revokedAt: string): Promise<void>;
+}
+
+export interface LoginAttemptRepository {
+  get(identifierHash: string): Promise<LoginAttemptRecord | null>;
+  put(record: LoginAttemptRecord): Promise<void>;
+  delete(identifierHash: string): Promise<void>;
 }
 
 export interface AuditRepository {
