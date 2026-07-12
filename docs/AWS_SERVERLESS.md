@@ -58,11 +58,11 @@ La primera implementación usará tablas separadas para reducir complejidad oper
 
 | Tabla | Clave principal | Índices requeridos |
 |---|---|---|
-| Products | `id` | `slug`, `active-name`, `category` |
+| Products | `id` (`PRODUCT#...` y bloqueo `SLUG#...`) | `active-name`, `category` cuando el volumen lo requiera |
 | Inventory | `productId` | ninguno |
 | InventoryMovements | `productId + createdAtId` | `idempotencyKey` |
 | Operations | `idempotencyKey` | ninguno |
-| Carts | `tokenHash` | `expiresAt` |
+| Carts | `tokenHash` | TTL `expiresAtEpoch` |
 | Orders | `id` | `number`, `status-createdAt`, `customerEmail` |
 | Payments | `id` | `orderId`, `idempotencyKey` |
 | AdminUsers | `email` | ninguno |
@@ -71,6 +71,8 @@ La primera implementación usará tablas separadas para reducir complejidad oper
 | AuditLogs | `id` | `entityType-entityId`, `createdAt` |
 
 Los ítems, dirección y cotización forman parte del documento `Order` para recuperar un pedido consistentemente en una lectura.
+
+La unicidad de cada URL de producto se garantiza con un ítem `SLUG#...` creado en la misma transacción que el producto. Los carritos vencidos se rechazan en la lectura aunque la eliminación asíncrona por TTL todavía no haya ocurrido.
 
 ## Reglas transaccionales
 
