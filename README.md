@@ -89,3 +89,5 @@ Configura `BANK_TRANSFER_INSTRUCTIONS` únicamente en las variables privadas de 
 - No ejecutes migraciones desde cada réplica al arrancar.
 
 Consulta también [desarrollo local](docs/DESARROLLO_LOCAL.md), [operación y despliegue](docs/OPERATIONS.md) y [seguridad](docs/SECURITY.md).
+
+La migración experimental sin PostgreSQL, Prisma, Python ni Excel se desarrolla exclusivamente en `feature/aws-serverless` y está documentada en [docs/AWS_SERVERLESS.md](docs/AWS_SERVERLESS.md).
