@@ -65,7 +65,7 @@ export type OrderRecord = {
   updatedAt: string;
 };
 
-export type ReceiptMetadata = { objectKey: string; originalName: string; mimeType: string; size: number; uploadedAt: string; reviewedAt?: string; reviewNote?: string };
+export type ReceiptMetadata = { id: string; objectKey: string; originalName: string; mimeType: string; size: number; uploadedAt: string; reviewedAt?: string; reviewNote?: string };
 export type PaymentRecord = { id: string; orderId: string; method: "BANK_TRANSFER"; status: PaymentStatus; amountCents: number; idempotencyKey: string; receipt?: ReceiptMetadata; createdAt: string; updatedAt: string };
 
 export type AdminUserRecord = { id: string; email: string; passwordHash: string; active: boolean; createdAt: string; updatedAt: string };

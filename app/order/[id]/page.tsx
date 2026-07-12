@@ -72,10 +72,15 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
     event.preventDefault();
     if (!bankPayment || !selectedFile) return;
     setUploading(true); setPaymentMessage("");
-    const form = new FormData(); form.set("receipt", selectedFile);
-    const response = await fetch(`/api/orders/${id}/payments/${bankPayment.id}/receipt`, { method: "POST", headers: { "x-order-token": token }, body: form });
+    const metadata = { originalName: selectedFile.name, mimeType: selectedFile.type, size: selectedFile.size };
+    const prepared = await fetch(`/api/orders/${id}/payments/${bankPayment.id}/receipt`, { method: "POST", headers: { "content-type": "application/json", "x-order-token": token }, body: JSON.stringify(metadata) });
+    const upload = await prepared.json();
+    if (!prepared.ok) { setUploading(false); setPaymentMessage(upload.error || "No se pudo preparar el comprobante"); return; }
+    const uploaded = await fetch(upload.uploadUrl, { method: "PUT", headers: { "content-type": selectedFile.type }, body: selectedFile });
+    if (!uploaded.ok) { setUploading(false); setPaymentMessage("No se pudo cargar el archivo. Intenta nuevamente."); return; }
+    const response = await fetch(`/api/orders/${id}/payments/${bankPayment.id}/receipt`, { method: "PATCH", headers: { "content-type": "application/json", "x-order-token": token }, body: JSON.stringify({ ...metadata, objectKey: upload.objectKey }) });
     const data = await response.json(); setUploading(false);
-    if (!response.ok) { setPaymentMessage(data.error || "No se pudo subir el comprobante"); return; }
+    if (!response.ok) { setPaymentMessage(data.error || "No se pudo confirmar el comprobante"); return; }
     setSelectedFile(null); setPaymentMessage("Comprobante recibido. Lo revisaremos y actualizaremos el estado de tu pedido.");
     const refreshed = await fetch(`/api/orders/${id}`, { cache: "no-store", headers: { "x-order-token": token } });
     if (refreshed.ok) setOrder(await refreshed.json());

@@ -84,5 +84,6 @@ export interface AuditRepository {
 export interface ReceiptStorage {
   createUpload(input: { paymentId: string; originalName: string; mimeType: string; size: number }): Promise<{ objectKey: string; uploadUrl: string; expiresInSeconds: number }>;
   createDownload(objectKey: string): Promise<{ downloadUrl: string; expiresInSeconds: number }>;
+  verify(objectKey: string, expected: { mimeType: string; size: number }): Promise<boolean>;
   delete(objectKey: string): Promise<void>;
 }

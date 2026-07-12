@@ -46,5 +46,6 @@ export async function findGuestOrder(id: string, token: string) {
   if (!order || !safeEqual(order.lookupTokenHash, digest(token))) return null;
   const response = { ...order } as Partial<OrderRecord>;
   delete response.lookupTokenHash;
-  return { ...response, shippingCents: order.shippingCents ?? null, totalCents: order.totalCents ?? null, payments: [] as PaymentRecord[] };
+  const payments: PaymentRecord[] = await repositories.payments.getByOrder(id);
+  return { ...response, shippingCents: order.shippingCents ?? null, totalCents: order.totalCents ?? null, payments };
 }

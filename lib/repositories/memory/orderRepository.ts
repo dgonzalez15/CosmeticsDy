@@ -52,5 +52,14 @@ export class MemoryOrderRepository implements OrderRepository {
     return expired.length;
   }
 
+  async completePayment(orderId: string, idempotencyKey: string) {
+    const current = this.required(orderId);
+    if (this.operations.has(idempotencyKey)) return clone(current);
+    if (current.status !== "AWAITING_PAYMENT" || !current.inventoryReserved) throw new Error("INVALID_ORDER");
+    await this.inventory.commitSale({ items: current.items, reference: current.number, idempotencyKey: `inventory:${idempotencyKey}` });
+    const updated = { ...current, status: "PAID" as const, inventoryReserved: false, updatedAt: new Date().toISOString() };
+    this.orders.set(orderId, updated); this.operations.add(idempotencyKey); return clone(updated);
+  }
+
   private required(id: string) { const order = this.orders.get(id); if (!order) throw new Error("ORDER_NOT_FOUND"); return order; }
 }
