@@ -43,8 +43,8 @@ CloudFront + ACM + Route 53
          |
          +-- DynamoDB: datos transaccionales
          +-- S3 privado: comprobantes
-         +-- SSM Parameter Store: configuración y secretos
-         +-- CloudWatch: logs, métricas y alarmas
+         +-- Secrets Manager: configuración sensible
+         +-- CloudWatch/X-Ray: logs y trazas
 
 EventBridge Scheduler
   +-- Lambda: expirar reservas, carritos y sesiones
@@ -101,7 +101,7 @@ Nunca se compartirán tablas, buckets, secretos o dominios entre staging y produ
 2. Implementar repositorios en memoria para pruebas deterministas.
 3. Implementar DynamoDB y S3 detrás de los mismos contratos.
 4. Adaptar módulos en orden: productos, inventario, carrito, pedidos, pagos, sesiones y auditoría.
-5. Crear CDK y validar `cdk synth` sin credenciales.
+5. Crear CDK y validar `cdk synth` sin credenciales. ✅ Completado.
 6. Ejecutar unitarias, concurrencia, build y E2E serverless local.
 7. Iniciar sesión AWS, configurar presupuesto, ejecutar `cdk bootstrap` y desplegar staging.
 8. Migrar únicamente los datos aprobados desde el backup PostgreSQL.
@@ -113,7 +113,7 @@ Nunca se compartirán tablas, buckets, secretos o dominios entre staging y produ
 - `npm run lint`, `npm run typecheck`, `npm test` y `npm run build` aprobados sin PostgreSQL.
 - pruebas de stock concurrente e idempotencia aprobadas;
 - pruebas de URLs S3 y validación de comprobantes aprobadas;
-- `cdk synth` genera CloudFormation sin cambios manuales;
+- `npm run infra:synth` genera CloudFormation sin cambios manuales; ✅
 - IAM aplica mínimo privilegio;
 - presupuesto y alarmas de facturación definidos en CDK o runbook;
 - ningún secreto está versionado;
@@ -127,5 +127,27 @@ Estos comandos no se ejecutarán hasta concluir las pruebas locales:
 aws configure sso
 aws sts get-caller-identity
 npx cdk bootstrap
-npx cdk deploy DyCosmeticStaging
+npm run infra:diff
+npm run infra:deploy:staging -- --parameters BudgetEmail=tu-correo@example.com -c siteUrl=https://staging.tu-dominio.com -c whatsappNumber=593999999999
 ```
+
+## CDK implementado
+
+Archivos principales:
+
+- `infra/bin/dycosmetic.ts`: selecciona `staging` o `production`.
+- `infra/lib/dycosmetic-stack.ts`: declara todos los recursos y permisos.
+- `infra/functions/expire-reservations.ts`: libera reservas vencidas cada cinco minutos.
+- `infra/test/dycosmetic-stack.test.ts`: valida seguridad y configuración del template.
+- `Dockerfile.lambda`: empaqueta Next.js 16 con AWS Lambda Web Adapter 1.0.
+
+La URL de Lambda usa autenticación IAM y no queda expuesta directamente. CloudFront accede mediante Origin Access Control con firma SigV4. El bucket de comprobantes bloquea acceso público, exige TLS, cifra objetos y mantiene versiones. Producción retiene recursos y activa protección contra borrado; staging permite destruirlos deliberadamente para controlar costos.
+
+La primera síntesis no crea nada en AWS:
+
+```bash
+npm ci
+npm run infra:synth
+```
+
+Antes del primer despliegue todavía falta crear el mecanismo seguro para inicializar el único administrador y documentar la configuración de dominio/certificado.

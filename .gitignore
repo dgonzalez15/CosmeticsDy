@@ -21,6 +21,7 @@ npm-debug.log*
 coverage/
 playwright-report/
 test-results/
+cdk.out/
 *.tsbuildinfo
 *.pem
 *.key

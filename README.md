@@ -18,7 +18,7 @@ La arquitectura AWS completa está en [docs/AWS_SERVERLESS.md](docs/AWS_SERVERLE
 
 - Node.js 24 LTS.
 - npm.
-- No se necesita PostgreSQL, Python ni Docker.
+- No se necesita PostgreSQL, Python ni Docker para desarrollar la aplicación localmente.
 
 ## Arranque local
 
@@ -77,8 +77,16 @@ npm run build
 
 Las operaciones de stock, cotización y aprobación son idempotentes. Las cotizaciones vencidas liberan la reserva mediante el endpoint protegido de cron.
 
-## AWS
+## Infraestructura AWS
 
-Las variables `DYNAMODB_*` y `RECEIPTS_BUCKET` se utilizarán cuando `DATA_PROVIDER=dynamodb`. Development, staging y production deben usar recursos y secretos separados. El aprovisionamiento se realizará con AWS CDK después de terminar las pruebas locales.
+El stack AWS ya está definido con CDK y puede validarse sin iniciar sesión ni crear recursos:
+
+```bash
+npm run infra:synth
+```
+
+La síntesis crea localmente el template de CloudFormation en `cdk.out/`; esa carpeta no se versiona. Incluye DynamoDB, S3 privado, Lambda, Lambda Web Adapter, CloudFront con OAC, EventBridge Scheduler, SQS, Secrets Manager, logs y presupuesto.
+
+Docker solo será necesario posteriormente para construir la imagen Lambda al ejecutar el despliegue. `infra:diff`, `cdk bootstrap` y `infra:deploy:*` sí requieren una sesión AWS configurada y todavía no deben ejecutarse hasta completar el bootstrap administrativo y el runbook de staging.
 
 Consulta también [arquitectura serverless](docs/AWS_SERVERLESS.md), [operación](docs/OPERATIONS.md) y [seguridad](docs/SECURITY.md).
