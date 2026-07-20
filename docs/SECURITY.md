@@ -5,6 +5,7 @@
 - Cookies administrativas HttpOnly, Secure y SameSite Strict.
 - Mutaciones administrativas protegidas con sesión y CSRF.
 - Contraseñas scrypt y mínimo recomendado de 14 caracteres.
+- Bootstrap transaccional con bloqueo que impide crear un segundo administrador.
 - Rate limiting de login con TTL.
 - Comprobantes en S3 privado mediante URLs prefirmadas de corta duración.
 - Verificación de tamaño, MIME y firma de archivos.

@@ -49,3 +49,14 @@ npm run infra:deploy:staging -- --parameters BudgetEmail=tu-correo@example.com -
 ```
 
 El parámetro `BudgetEmail` recibe alertas al 80 % del gasto real y al 100 % del gasto pronosticado. El límite inicial es USD 5 para staging y USD 15 para producción; es una alerta, no un bloqueo automático del consumo.
+
+## Primer administrador
+
+La implementación puede verificarse sin AWS:
+
+```bash
+npm run admin:bootstrap -- --help
+npm test -- --run tests/adminBootstrap.test.ts
+```
+
+Después de desplegar staging se ejecutará una sola vez siguiendo [ADMIN_BOOTSTRAP.md](ADMIN_BOOTSTRAP.md). La contraseña nunca se enviará como argumento o variable de entorno.

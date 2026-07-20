@@ -18,7 +18,8 @@
     "infra:synth": "cdk synth -c environment=staging",
     "infra:diff": "cdk diff -c environment=staging",
     "infra:deploy:staging": "cdk deploy -c environment=staging",
-    "infra:deploy:production": "cdk deploy -c environment=production"
+    "infra:deploy:production": "cdk deploy -c environment=production",
+    "admin:bootstrap": "node --import tsx scripts/bootstrap-admin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1085.0",

@@ -140,6 +140,7 @@ Archivos principales:
 - `infra/functions/expire-reservations.ts`: libera reservas vencidas cada cinco minutos.
 - `infra/test/dycosmetic-stack.test.ts`: valida seguridad y configuración del template.
 - `Dockerfile.lambda`: empaqueta Next.js 16 con AWS Lambda Web Adapter 1.0.
+- `scripts/bootstrap-admin.ts`: inicializa de forma interactiva el único administrador.
 
 La URL de Lambda usa autenticación IAM y no queda expuesta directamente. CloudFront accede mediante Origin Access Control con firma SigV4. El bucket de comprobantes bloquea acceso público, exige TLS, cifra objetos y mantiene versiones. Producción retiene recursos y activa protección contra borrado; staging permite destruirlos deliberadamente para controlar costos.
 
@@ -150,4 +151,4 @@ npm ci
 npm run infra:synth
 ```
 
-Antes del primer despliegue todavía falta crear el mecanismo seguro para inicializar el único administrador y documentar la configuración de dominio/certificado.
+El mecanismo seguro para inicializar el único administrador ya está implementado y probado, pero no se ejecutará hasta que staging exista. Antes del primer despliegue todavía falta documentar la configuración de dominio/certificado y preparar el seed inicial de catálogo.

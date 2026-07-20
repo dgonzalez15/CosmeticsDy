@@ -90,3 +90,14 @@ La síntesis crea localmente el template de CloudFormation en `cdk.out/`; esa ca
 Docker solo será necesario posteriormente para construir la imagen Lambda al ejecutar el despliegue. `infra:diff`, `cdk bootstrap` y `infra:deploy:*` sí requieren una sesión AWS configurada y todavía no deben ejecutarse hasta completar el bootstrap administrativo y el runbook de staging.
 
 Consulta también [arquitectura serverless](docs/AWS_SERVERLESS.md), [operación](docs/OPERATIONS.md) y [seguridad](docs/SECURITY.md).
+
+## Administrador AWS
+
+El alta transaccional del primer administrador ya puede validarse localmente sin AWS:
+
+```bash
+npm run admin:bootstrap -- --help
+npm test -- --run tests/adminBootstrap.test.ts
+```
+
+No ejecutes el alta real hasta que exista staging y hayas confirmado la cuenta, región y tabla. El procedimiento completo está en [docs/ADMIN_BOOTSTRAP.md](docs/ADMIN_BOOTSTRAP.md).
