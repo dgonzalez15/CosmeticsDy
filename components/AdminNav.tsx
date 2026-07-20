@@ -17,7 +17,7 @@ export default function AdminNav() {
   return <nav className="admin-nav" aria-label="Administración">
     <Link className={pathname === "/admin" ? "is-active" : ""} href="/admin">Productos</Link>
     <Link className={pathname.startsWith("/admin/orders") ? "is-active" : ""} href="/admin/orders">Pedidos</Link>
-    <Link href="/inventory">Inventario</Link>
+    <Link className={pathname.startsWith("/inventory") ? "is-active" : ""} href="/inventory">Inventario</Link>
     <button type="button" onClick={logout} disabled={busy}>{busy ? "Saliendo…" : "Cerrar sesión"}</button>
   </nav>;
 }

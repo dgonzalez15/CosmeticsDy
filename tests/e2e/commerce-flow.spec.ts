@@ -1,10 +1,7 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-const prisma = new PrismaClient();
 const suffix = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 const productName = `Producto E2E ${suffix}`;
-let productId = "";
 let orderId = "";
 
 async function csrf(page: Page) {
@@ -23,26 +20,6 @@ async function login(page: Page) {
 }
 
 test.describe.serial("flujo comercial completo", () => {
-  test.afterAll(async () => {
-    if (orderId) {
-      await prisma.paymentEvent.deleteMany({ where: { payment: { orderId } } });
-      await prisma.paymentReceipt.deleteMany({ where: { payment: { orderId } } });
-      await prisma.payment.deleteMany({ where: { orderId } });
-      await prisma.shippingQuote.deleteMany({ where: { orderId } });
-      await prisma.address.deleteMany({ where: { orderId } });
-      await prisma.orderItem.deleteMany({ where: { orderId } });
-      await prisma.order.deleteMany({ where: { id: orderId } });
-    }
-    if (productId) {
-      await prisma.inventoryMovement.deleteMany({ where: { productId } });
-      await prisma.cartItem.deleteMany({ where: { productId } });
-      await prisma.productImage.deleteMany({ where: { productId } });
-      await prisma.inventoryBalance.deleteMany({ where: { productId } });
-      await prisma.product.deleteMany({ where: { id: productId } });
-    }
-    await prisma.$disconnect();
-  });
-
   test("compra, cotización, comprobante y entrega", async ({ page }) => {
     await login(page);
     const token = await csrf(page);
@@ -51,7 +28,7 @@ test.describe.serial("flujo comercial completo", () => {
       data: { name: productName, description: "Producto temporal para validar el flujo automatizado", price: 19.95, category: "Pruebas E2E", image: "/images/product-serum.svg", stock: 8, active: true },
     });
     expect(created.status()).toBe(201);
-    const product = await created.json(); productId = product.id;
+    await created.json();
 
     await page.goto("/catalog");
     await page.getByPlaceholder("Buscar productos…").fill(productName);

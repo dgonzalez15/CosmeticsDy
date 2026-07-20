@@ -1,8 +1,0 @@
-# Configuración para Railway - Sistema con Node.js + Python usando Docker
-
-[build]
-  builder = "DOCKERFILE"
-  dockerfilePath = "Dockerfile.inventory"
-
-[deploy]
-  startCommand = ""

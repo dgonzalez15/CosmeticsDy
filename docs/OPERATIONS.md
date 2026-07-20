@@ -2,28 +2,28 @@
 
 ## Promoción
 
-1. Ejecutar CI contra PostgreSQL efímero.
-2. Desplegar y verificar staging con datos bancarios de prueba.
-3. Crear backup de producción.
-4. Ejecutar `npm run db:deploy` una sola vez.
-5. Desplegar FastAPI Railway y Next.js Vercel.
-6. Verificar `/`, `/catalog`, carrito, login, creación de pedido, cotización y aprobación de transferencia.
+1. Ejecutar lint, tipos, unitarias, E2E y build.
+2. Ejecutar `cdk diff` y revisar cambios de infraestructura.
+3. Desplegar staging con tablas, bucket y secretos aislados.
+4. Ejecutar smoke tests de compra, cotización, comprobante y aprobación.
+5. Requerir aprobación manual antes de producción.
+6. Desplegar aplicación independientemente de cambios destructivos de datos.
 
-## Rollback
+## Backups
 
-- Revertir aplicación desde Vercel/Railway sin revertir migraciones compatibles hacia adelante.
-- No borrar columnas ni enums en la misma versión que deja de usarlos.
-- Si una migración falla, detener el despliegue y restaurar el backup antes de reintentar.
+- Habilitar point-in-time recovery en tablas DynamoDB críticas.
+- Versionar el bucket privado de comprobantes y aplicar ciclo de vida.
+- Ensayar restauración trimestralmente en una cuenta o prefijo aislado.
 
-## Backups e incidentes
+## Tareas programadas
 
-- Backup diario y retención mínima de 30 días en Railway.
-- Ensayo de restauración mensual en un proyecto aislado.
-- Rotar inmediatamente `SESSION_SECRET`, token de inventario o datos bancarios si aparecen en logs o Git.
-- Alertar por errores 5xx, reservas antiguas, stock negativo y backups fallidos.
+- Cada 15 minutos: expirar cotizaciones y liberar reservas.
+- DynamoDB TTL: carritos, sesiones e intentos de acceso vencidos.
+- Diariamente: alertar por transferencias pendientes y stock bajo.
 
-## Tareas programadas requeridas
+## Incidentes
 
-- Cada 15 minutos: expirar cotizaciones vencidas y liberar reservas con movimientos `RELEASE` idempotentes.
-- Diariamente: eliminar carritos y sesiones expirados.
-- Diariamente: revisar transferencias pendientes de verificación.
+- Rotar credenciales expuestas inmediatamente.
+- No registrar tokens, direcciones, datos bancarios ni URLs prefirmadas.
+- Alertar por errores 5xx, fallos de transacción, stock negativo y rechazos anómalos de login.
+- Documentar rollback de aplicación y recuperación de DynamoDB/S3 antes de producción.

@@ -106,7 +106,7 @@ Nunca se compartirán tablas, buckets, secretos o dominios entre staging y produ
 7. Iniciar sesión AWS, configurar presupuesto, ejecutar `cdk bootstrap` y desplegar staging.
 8. Migrar únicamente los datos aprobados desde el backup PostgreSQL.
 9. Ejecutar smoke/E2E contra staging.
-10. Retirar Prisma, PostgreSQL, Python y Excel.
+10. Retirar Prisma, PostgreSQL, Python y Excel. ✅ Completado en `feature/aws-serverless`.
 
 ## Criterios antes de aprovisionar AWS
 

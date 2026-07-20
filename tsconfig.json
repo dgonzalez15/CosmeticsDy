@@ -17,8 +17,7 @@
     "jsx": "react-jsx",
     "incremental": true,
     "types": [
-      "node",
-      "pg"
+      "node"
     ],
     "forceConsistentCasingInFileNames": true,
     "esModuleInterop": true,

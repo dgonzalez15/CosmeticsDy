@@ -1,2 +1,0 @@
--- Esquema gestionado exclusivamente por Prisma.
--- Ejecuta `npm run db:deploy`; no mantengas un esquema SQL paralelo.

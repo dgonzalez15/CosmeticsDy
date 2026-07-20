@@ -1,59 +1,60 @@
 # DyCosmetic Commerce
 
-E-commerce para Ecuador con Next.js 16, PostgreSQL/Prisma, checkout invitado, inventario transaccional, cotización manual de envío, transferencia bancaria y un servicio FastAPI para Excel.
+E-commerce serverless para Ecuador con Next.js 16, checkout invitado, inventario transaccional, cotización manual de envío y transferencia bancaria con comprobante privado.
 
-## Arquitectura
+## Arquitectura actual
 
-- Next.js en Vercel: storefront, carrito, pedidos y administración.
-- PostgreSQL en Railway: fuente única de productos, stock, pedidos, pagos e inventario importado.
-- FastAPI en Railway: importación/exportación Excel, accesible solamente mediante el proxy autenticado de Next.
-- Transferencia bancaria: instrucciones configurables y aprobación manual desde administración.
+- Next.js 16: tienda, APIs y administración.
+- Repositorios intercambiables mediante `DATA_PROVIDER`.
+- Memoria: desarrollo y pruebas sin servicios externos.
+- DynamoDB: productos, inventario, carritos, pedidos, pagos, sesiones y auditoría en AWS.
+- S3 privado: comprobantes mediante URLs prefirmadas.
+- Transferencia bancaria: aprobación manual desde administración.
+- Sin Excel ni FastAPI.
 
-El carrito usa una cookie anónima HttpOnly. Los clientes compran como invitados y conservan un token de consulta en `sessionStorage`. El administrador usa una sesión revocable, cookie HttpOnly y CSRF de doble envío.
+La arquitectura AWS completa está en [docs/AWS_SERVERLESS.md](docs/AWS_SERVERLESS.md).
 
-## Requisitos
+## Requisitos locales
 
-- Node.js 24 LTS
-- Python 3.13
-- PostgreSQL 17
-- Docker únicamente para la base local, si se desea
+- Node.js 24 LTS.
+- npm.
+- No se necesita PostgreSQL, Python ni Docker.
 
 ## Arranque local
 
-La referencia completa de comandos, URLs, pruebas visuales y solución de problemas está en [docs/DESARROLLO_LOCAL.md](docs/DESARROLLO_LOCAL.md).
+```bash
+npm ci
+cp .env.example .env.local
+```
+
+Configura como mínimo en `.env.local`:
+
+```env
+DATA_PROVIDER=memory
+ADMIN_EMAIL=admin@local.test
+ADMIN_BOOTSTRAP_PASSWORD=elige-una-clave-local-de-14-caracteres
+BANK_TRANSFER_INSTRUCTIONS=Configura aquí los datos bancarios de prueba.
+NEXT_PUBLIC_SITE_URL=http://localhost:3007
+```
+
+Luego ejecuta:
 
 ```bash
-cp .env.example .env.local
-docker compose -f docker-compose.dev.yml up -d postgres
-npm ci
-set -a; source .env.local; set +a
-npm run db:generate
-npm run db:deploy
-ADMIN_BOOTSTRAP_PASSWORD='una-clave-local-de-14-caracteres' npm run db:seed
 npm run dev
 ```
 
-En otra terminal:
-
-```bash
-python3.13 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-dev.txt
-set -a; source .env.local; set +a
-uvicorn main:app --host 127.0.0.1 --port 5050 --reload
-```
-
-URLs:
+URLs principales:
 
 - Tienda: http://localhost:3007
 - Catálogo: http://localhost:3007/catalog
 - Carrito: http://localhost:3007/cart
-- Admin: http://localhost:3007/admin/login
-- Inventario: http://localhost:3007/inventory
+- Administración: http://localhost:3007/admin/login
+- Inventario nativo: http://localhost:3007/inventory
+- Pedidos: http://localhost:3007/admin/orders
 
-No uses los valores de ejemplo en un ambiente compartido. `DIRECT_URL` puede ser igual a `DATABASE_URL` localmente; en proveedores con pooler debe apuntar a la conexión directa.
+Los datos en memoria se restablecen al reiniciar el servidor. Nunca subas `.env.local` a Git.
 
-## Comandos
+## Calidad
 
 ```bash
 npm run lint
@@ -61,33 +62,23 @@ npm run typecheck
 npm test
 npm run test:e2e
 npm run build
-npm run db:migrate   # crear migración en desarrollo
-npm run db:deploy    # aplicar migraciones existentes
-npm run db:seed      # crear el admin inicial una sola vez
-ruff check main.py tests/test_inventory.py
-pytest
 ```
 
 ## Flujo operativo
 
-1. El cliente agrega productos y envía el checkout sin pago.
+1. El cliente agrega productos y crea un pedido invitado.
 2. El pedido queda `PENDING_QUOTE`.
-3. El administrador fija el envío; PostgreSQL reserva el stock de forma atómica.
-4. El pedido queda `AWAITING_PAYMENT` y muestra las instrucciones de transferencia.
-5. El administrador verifica y aprueba la transferencia; el sistema descuenta el stock y registra movimientos idempotentes.
+3. El administrador fija el envío y el inventario se reserva atómicamente.
+4. El pedido cambia a `AWAITING_PAYMENT`.
+5. El cliente solicita transferencia y carga un comprobante privado.
+6. El administrador aprueba la transferencia.
+7. La reserva se convierte en venta y el pedido cambia a `PAID`.
+8. El pedido avanza por preparación, envío y entrega.
 
-La reserva no se hace al agregar al carrito. Debe añadirse un trabajo programado que expire cotizaciones y libere reservas antes de producción.
+Las operaciones de stock, cotización y aprobación son idempotentes. Las cotizaciones vencidas liberan la reserva mediante el endpoint protegido de cron.
 
-## Transferencia bancaria
+## AWS
 
-Configura `BANK_TRANSFER_INSTRUCTIONS` únicamente en las variables privadas de Vercel. El cliente verá esas instrucciones después de que el administrador cotice el envío. La transferencia permanece pendiente hasta que el administrador la verifique y pulse **Aprobar transferencia**.
+Las variables `DYNAMODB_*` y `RECEIPTS_BUCKET` se utilizarán cuando `DATA_PROVIDER=dynamodb`. Development, staging y production deben usar recursos y secretos separados. El aprovisionamiento se realizará con AWS CDK después de terminar las pruebas locales.
 
-## Deploy
-
-- Vercel: conecta el repositorio, configura variables por ambiente y ejecuta `npm run db:deploy` desde un job controlado antes del deploy productivo.
-- Railway: crea PostgreSQL y un servicio con `Dockerfile.inventory`; configura `DATABASE_URL`, `INVENTORY_SERVICE_TOKEN`, `CORS_ORIGINS` y `INVENTORY_MAX_UPLOAD_MB`.
-- No ejecutes migraciones desde cada réplica al arrancar.
-
-Consulta también [desarrollo local](docs/DESARROLLO_LOCAL.md), [operación y despliegue](docs/OPERATIONS.md) y [seguridad](docs/SECURITY.md).
-
-La migración experimental sin PostgreSQL, Prisma, Python ni Excel se desarrolla exclusivamente en `feature/aws-serverless` y está documentada en [docs/AWS_SERVERLESS.md](docs/AWS_SERVERLESS.md).
+Consulta también [arquitectura serverless](docs/AWS_SERVERLESS.md), [operación](docs/OPERATIONS.md) y [seguridad](docs/SECURITY.md).

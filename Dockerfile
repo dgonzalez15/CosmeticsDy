@@ -7,7 +7,7 @@ RUN npm ci
 FROM deps AS builder
 WORKDIR /app
 COPY . .
-RUN npx prisma generate && npm run build
+RUN npm run build
 
 FROM node:24-bookworm-slim AS runner
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
